@@ -19,6 +19,8 @@
 }
 -keep class uz.farzandim.parent.data.model.** { *; }
 -keep class uz.farzandim.parent.data.local.entity.** { *; }
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
 
 # --- Room Database ---
 -keep class androidx.room.RoomDatabase
@@ -51,4 +53,8 @@
 # --- Jetpack Compose ---
 -keep class androidx.compose.** { *; }
 -dontwarn androidx.compose.**
+
+# --- Google Play In-App Updates ---
+-dontwarn com.google.android.play.core.**
+-keep class com.google.android.play.core.** { *; }
 

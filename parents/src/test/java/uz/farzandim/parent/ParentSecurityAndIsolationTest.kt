@@ -3,9 +3,27 @@ package uz.farzandim.parent
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import uz.farzandim.parent.data.local.SessionManager
 import uz.farzandim.parent.data.local.entity.ClubEntity
+import uz.farzandim.parent.data.model.CommentItemDto
+import uz.farzandim.parent.data.model.DailyMenuResponse
+import uz.farzandim.parent.data.model.SavedAccount
+import uz.farzandim.parent.data.model.TransactionDto
+import uz.farzandim.parent.data.repository.ParentRepository
+import uz.farzandim.parent.ui.screens.balance.formatTransactionAmount
+import uz.farzandim.parent.ui.screens.balance.isDepositTransaction
+import uz.farzandim.parent.ui.screens.comments.groupCommentsIntoThreads
+import uz.farzandim.parent.ui.screens.diary.holidayAppliesToChild
+import uz.farzandim.parent.ui.screens.dynamics.QuarterFilter
+import uz.farzandim.parent.ui.screens.dynamics.matchesQuarterDate
+import uz.farzandim.parent.ui.screens.games.buildGamesSsoBundle
 import uz.farzandim.parent.util.AppLogger
 import uz.farzandim.parent.util.SecurityHelper
+import com.google.gson.Gson
+import java.net.URLDecoder
+import java.text.NumberFormat
+import java.util.Base64
+import java.util.Locale
 
 class ParentSecurityAndIsolationTest {
 
@@ -65,5 +83,178 @@ class ParentSecurityAndIsolationTest {
         assertFalse(clean.contains("secret-jwt"))
         assertFalse(clean.contains("secret-refresh"))
         assertTrue(clean.contains("[REDACTED]"))
+    }
+
+    @Test
+    fun `mapDailyMenuToSections converts backend map keys into localized meal sections`() {
+        val response = DailyMenuResponse(
+            date = "2026-11-14",
+            meals = mapOf(
+                "lunch" to "Mastava\nOsh",
+                "breakfast" to "Sutli bo'tqa",
+                "snack" to "   "
+            )
+        )
+        val sections = ParentRepository.mapDailyMenuToSections(response)
+        assertEquals(2, sections.size)
+        assertEquals("Nonushta", sections[0].intervalName)
+        assertEquals(listOf("Sutli bo'tqa"), sections[0].dishes.map { it.name })
+        assertEquals("Tushlik", sections[1].intervalName)
+        assertEquals(listOf("Mastava", "Osh"), sections[1].dishes.map { it.name })
+    }
+
+    @Test
+    fun `groupCommentsIntoThreads groups GRADE and MENU messages accurately`() {
+        val comments = listOf(
+            CommentItemDto(id = 1, gradeId = 55, parentId = 7, type = "GRADE", content = "Salom", createdAt = "2026-11-13T09:00:00Z"),
+            CommentItemDto(id = 2, gradeId = 55, parentId = 7, type = "GRADE", content = "Yaxshi o'qiydi", createdAt = "2026-11-13T10:00:00Z"),
+            CommentItemDto(id = 3, gradeId = null, parentId = 7, type = "MENU", menuDate = "2026-11-12", content = "Sho'rva zo'r", createdAt = "2026-11-12T12:00:00Z"),
+            CommentItemDto(id = 4, gradeId = null, parentId = 7, type = "MENU", menuDate = "2026-11-12", content = "Rahmat!", createdAt = "2026-11-12T12:30:00Z")
+        )
+        val threads = groupCommentsIntoThreads(comments)
+        assertEquals(2, threads.size)
+        assertEquals("GRADE-55", threads[0].key)
+        assertEquals(2, threads[0].messageCount)
+        assertEquals("Yaxshi o'qiydi", threads[0].latestItem.content)
+        assertEquals("MENU-7-2026-11-12", threads[1].key)
+        assertEquals(2, threads[1].messageCount)
+        assertEquals("Rahmat!", threads[1].latestItem.content)
+    }
+
+    @Test
+    fun `transaction sign and deposit classification handles PAYMENT and negative CHARGE`() {
+        val fmt = NumberFormat.getNumberInstance(Locale.US).apply { maximumFractionDigits = 0 }
+        val paymentTx = TransactionDto(id = 1, amount = 500000.0, type = "PAYMENT")
+        val chargeTx = TransactionDto(id = 2, amount = -500000.0, type = "CHARGE")
+
+        assertTrue(isDepositTransaction(paymentTx))
+        assertEquals("+500 000 so'm", formatTransactionAmount(paymentTx, fmt))
+
+        assertFalse(isDepositTransaction(chargeTx))
+        assertEquals("-500 000 so'm", formatTransactionAmount(chargeTx, fmt))
+    }
+
+    @Test
+    fun `matchesQuarterDate filters academic quarters accurately`() {
+        assertTrue(matchesQuarterDate("2026-09-15", QuarterFilter.Q1))
+        assertTrue(matchesQuarterDate("2026-11-04", QuarterFilter.Q1))
+        assertFalse(matchesQuarterDate("2026-11-05", QuarterFilter.Q1))
+
+        assertTrue(matchesQuarterDate("2026-11-05", QuarterFilter.Q2))
+        assertTrue(matchesQuarterDate("2026-12-31", QuarterFilter.Q2))
+
+        assertTrue(matchesQuarterDate("2027-01-12", QuarterFilter.Q3))
+        assertTrue(matchesQuarterDate("2027-03-20", QuarterFilter.Q3))
+
+        assertTrue(matchesQuarterDate("2027-04-10", QuarterFilter.Q4))
+        assertTrue(matchesQuarterDate("2027-06-30", QuarterFilter.ALL))
+    }
+
+    @Test
+    fun `holidayAppliesToChild respects target classes and target levels`() {
+        assertTrue(holidayAppliesToChild(null, "[]", classId = 5, classLevel = 3))
+        assertTrue(holidayAppliesToChild("[5,6]", "[]", classId = 5, classLevel = 3))
+        assertFalse(holidayAppliesToChild("[5,6]", "[]", classId = 7, classLevel = 3))
+        assertTrue(holidayAppliesToChild(null, "[1,2,3]", classId = 9, classLevel = 3))
+        assertFalse(holidayAppliesToChild(null, "[1,2]", classId = 9, classLevel = 3))
+    }
+
+    @Test
+    fun `SavedAccount buildKey upsert and remove isolate and update accounts cleanly`() {
+        val key1 = SavedAccount.buildKey("  School1 ", 42)
+        val key2 = SavedAccount.buildKey("school2", 42)
+        assertEquals("school1:42", key1)
+        assertEquals("school2:42", key2)
+
+        val acc1 = SavedAccount(
+            accountKey = key1,
+            userId = 42,
+            firstName = "Ali",
+            lastName = "Valiyev",
+            role = "PARENT",
+            passport = "AA1234567",
+            schoolId = "sch-1",
+            schoolName = "1-maktab",
+            subdomain = "school1",
+            token = "tok-1"
+        )
+        val acc2 = SavedAccount(
+            accountKey = key2,
+            userId = 42,
+            firstName = "Dilnoza",
+            lastName = "Karimova",
+            role = "PARENT",
+            passport = null,
+            schoolId = "sch-2",
+            schoolName = "2-maktab",
+            subdomain = "school2",
+            token = "tok-2"
+        )
+
+        var list = SavedAccount.upsert(emptyList(), acc1)
+        list = SavedAccount.upsert(list, acc2)
+        assertEquals(2, list.size)
+
+        val updatedAcc1 = acc1.copy(token = "tok-1-refreshed", lastSeenAnnouncementId = 19)
+        list = SavedAccount.upsert(list, updatedAcc1)
+        assertEquals(2, list.size)
+        assertEquals("tok-1-refreshed", list.first { it.accountKey == key1 }.token)
+        assertEquals(19, list.first { it.accountKey == key1 }.lastSeenAnnouncementId)
+
+        val afterRemove = SavedAccount.remove(list, key1)
+        assertEquals(1, afterRemove.size)
+        assertEquals(key2, afterRemove.single().accountKey)
+    }
+
+    @Test
+    fun `buildGamesSsoBundle encodes valid SSO hash and localStorage script with JWT school_id fallback`() {
+        val jwtHeader = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"alg":"HS256","typ":"JWT"}""".toByteArray(Charsets.UTF_8))
+        val jwtPayload = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"user_id":42,"school_id":"uuid-from-jwt-99"}""".toByteArray(Charsets.UTF_8))
+        val fakeJwt = "$jwtHeader.$jwtPayload.sig"
+
+        assertEquals("uuid-from-jwt-99", SessionManager.extractSchoolIdFromJwt(fakeJwt))
+
+        val account = SavedAccount(
+            accountKey = "school1:42",
+            userId = 42,
+            firstName = "Ali",
+            lastName = "Valiyev",
+            role = "PARENT",
+            passport = "AA1234567",
+            schoolId = "",
+            schoolName = "1-maktab",
+            subdomain = "school1",
+            token = fakeJwt,
+            refreshToken = "refresh-tok-1"
+        )
+
+        val bundle = buildGamesSsoBundle(account = account, selectedChildId = 101)
+        assertTrue(bundle.targetUrl.startsWith("https://games.farzandim-edu.uz/#sso="))
+
+        val encodedHash = bundle.targetUrl.substringAfter("#sso=")
+        val base64Str = URLDecoder.decode(encodedHash, "UTF-8")
+        val decodedJson = String(Base64.getDecoder().decode(base64Str), Charsets.UTF_8)
+
+        val map = Gson().fromJson<Map<String, Any>>(decodedJson, Map::class.java)
+        assertEquals(fakeJwt, map["token"])
+        assertEquals("refresh-tok-1", map["refresh_token"])
+        assertEquals("uuid-from-jwt-99", map["school_id"])
+        assertEquals("school1.farzandim-edu.uz", map["origin_host"])
+        assertEquals(101.0, (map["child_id"] as Number).toDouble(), 0.001)
+
+        @Suppress("UNCHECKED_CAST")
+        val user = map["user"] as Map<String, Any>
+        assertEquals("Ali", user["first_name"])
+        assertEquals("Valiyev", user["last_name"])
+        assertEquals("school1", user["school_subdomain"])
+
+        assertTrue(bundle.localStorageScript.contains("games_token"))
+        assertTrue(bundle.localStorageScript.contains("games_school_id"))
+        assertTrue(bundle.localStorageScript.contains("uuid-from-jwt-99"))
+        assertTrue(bundle.localStorageScript.contains("games_user"))
+        assertTrue(bundle.localStorageScript.contains("games_selected_child_id"))
+        assertTrue(bundle.localStorageScript.contains("101"))
     }
 }

@@ -130,6 +130,9 @@ interface GradeDao {
     @Query("SELECT * FROM grades WHERE studentId = :studentId AND subjectId = :subjectId AND lessonNumber = :lessonNumber AND gradeDate = :gradeDate AND (gradeType = :gradeType OR (:gradeType = 'MASTERY' AND gradeType = 'DAILY') OR (:gradeType = 'DAILY' AND gradeType = 'MASTERY')) LIMIT 1")
     suspend fun getGradeForStudent(studentId: Int, subjectId: Int, lessonNumber: Int, gradeDate: String, gradeType: String): GradeEntity?
 
+    @Query("SELECT * FROM grades WHERE studentId = :studentId AND subjectId = :subjectId AND lessonNumber = :lessonNumber AND gradeDate = :gradeDate AND (gradeType = :gradeType OR (:gradeType = 'MASTERY' AND gradeType = 'DAILY') OR (:gradeType = 'DAILY' AND gradeType = 'MASTERY')) AND gradeCategory = :gradeCategory LIMIT 1")
+    suspend fun getGradeForStudentByCategory(studentId: Int, subjectId: Int, lessonNumber: Int, gradeDate: String, gradeType: String, gradeCategory: String): GradeEntity?
+
     @Query("SELECT * FROM grades WHERE studentId = :studentId AND subjectId = :subjectId AND lessonNumber = :lessonNumber AND gradeDate = :gradeDate AND syncStatus != 'PENDING_DELETE'")
     suspend fun getGradesForStudentLesson(studentId: Int, subjectId: Int, lessonNumber: Int, gradeDate: String): List<GradeEntity>
 
@@ -141,6 +144,12 @@ interface GradeDao {
 
     @Query("SELECT * FROM grades WHERE syncStatus IN ('PENDING_UPSERT', 'PENDING_DELETE') ORDER BY updatedAt ASC")
     suspend fun getPendingGrades(): List<GradeEntity>
+
+    @Query("SELECT * FROM grades WHERE syncStatus IN ('PENDING_UPSERT', 'PENDING_DELETE') ORDER BY updatedAt DESC")
+    fun getPendingGradesFlow(): Flow<List<GradeEntity>>
+
+    @Query("SELECT * FROM grades WHERE studentId = :studentId AND subjectId = :subjectId AND (gradeType = 'MASTERY' OR gradeType = 'DAILY') AND value != '' AND syncStatus != 'PENDING_DELETE' ORDER BY gradeDate DESC LIMIT 8")
+    suspend fun getRecentMasteryGradesForStudentSubject(studentId: Int, subjectId: Int): List<GradeEntity>
 
     @Query("SELECT * FROM grades WHERE syncStatus = 'PENDING_UPSERT' ORDER BY updatedAt ASC")
     suspend fun getPendingUpsertGrades(): List<GradeEntity>

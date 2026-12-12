@@ -20,10 +20,10 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "uz.farzandim.teacher"
+        applicationId = "com.farzandimedu.teacher"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
+        versionCode = 4
         versionName = "1.0"
 
         buildConfigField("String", "BASE_URL", "\"$apiBaseUrl\"")
@@ -51,6 +51,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            ndk.debugSymbolLevel = "SYMBOL_TABLE"
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -122,6 +123,9 @@ dependencies {
 
     // Image Loading
     implementation(libs.coil.compose)
+
+    // Google Play In-App Updates
+    implementation(libs.play.app.update.ktx)
 
     // Testing & Debug
     testImplementation(libs.junit)

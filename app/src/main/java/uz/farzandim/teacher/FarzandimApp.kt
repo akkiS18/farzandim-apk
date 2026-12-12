@@ -10,6 +10,10 @@ import uz.farzandim.teacher.di.appModules
 class FarzandimApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Faqat debug build: Play versiyasida foydalanuvchiga texnik xato matni ko'rsatilmaydi
+        if (BuildConfig.DEBUG) {
+            uz.farzandim.teacher.util.CrashReporter.install(this)
+        }
 
         startKoin {
             androidLogger(Level.ERROR)

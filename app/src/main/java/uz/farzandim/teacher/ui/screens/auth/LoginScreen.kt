@@ -1,19 +1,24 @@
 package uz.farzandim.teacher.ui.screens.auth
 
-import androidx.compose.foundation.Image
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -24,9 +29,9 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import uz.farzandim.teacher.R
-import uz.farzandim.teacher.ui.components.AdminCodeDialog
-import uz.farzandim.teacher.ui.components.SchoolPickerDialog
+import uz.farzandim.teacher.ui.components.EditorialButton
+import uz.farzandim.teacher.ui.components.EditorialButtonStyle
+import uz.farzandim.teacher.ui.components.EditorialSubTopBar
 import uz.farzandim.teacher.ui.theme.*
 import uz.farzandim.teacher.ui.viewmodel.AuthUiState
 import uz.farzandim.teacher.ui.viewmodel.AuthViewModel
@@ -41,7 +46,6 @@ class UzbekPhoneVisualTransformation : VisualTransformation {
                 formatted.append(" ")
             }
         }
-
         val offsetMapping = object : OffsetMapping {
             override fun originalToTransformed(offset: Int): Int {
                 val clamped = offset.coerceIn(0, raw.length)
@@ -52,7 +56,6 @@ class UzbekPhoneVisualTransformation : VisualTransformation {
                     else -> clamped + 3
                 }.coerceAtMost(formatted.length)
             }
-
             override fun transformedToOriginal(offset: Int): Int {
                 val clamped = offset.coerceIn(0, formatted.length)
                 val orig = when {
@@ -64,7 +67,6 @@ class UzbekPhoneVisualTransformation : VisualTransformation {
                 return orig.coerceAtMost(raw.length)
             }
         }
-
         return TransformedText(AnnotatedString(formatted.toString()), offsetMapping)
     }
 }
@@ -72,21 +74,33 @@ class UzbekPhoneVisualTransformation : VisualTransformation {
 @Composable
 fun LoginScreen(
     viewModel: AuthViewModel,
+    onChangeSchool: () -> Unit,
     onLoginSuccess: () -> Unit
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val currentSubdomain by viewModel.subdomain.collectAsState()
     val currentSchoolName by viewModel.currentSchoolName.collectAsState()
-    val availableSchools by viewModel.availableSchools.collectAsState()
-    val isLoadingSchools by viewModel.isLoadingSchools.collectAsState()
 
     var phoneInput by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
-
-    var showSchoolPickerDialog by remember { mutableStateOf(false) }
+    var rememberMe by remember { mutableStateOf(true) }
+    var showForgotDialog by remember { mutableStateOf(false) }
 
     val phoneTransformation = remember { UzbekPhoneVisualTransformation() }
+
+    val errState = uiState as? AuthUiState.Error
+    var remainingLockSeconds by remember(errState) { mutableIntStateOf(errState?.lockedUntilSeconds ?: 0) }
+    LaunchedEffect(errState) {
+        var secs = errState?.lockedUntilSeconds ?: 0
+        remainingLockSeconds = secs
+        while (secs > 0) {
+            kotlinx.coroutines.delay(1000L)
+            secs--
+            remainingLockSeconds = secs
+        }
+    }
 
     LaunchedEffect(uiState) {
         if (uiState is AuthUiState.Authenticated) {
@@ -94,234 +108,294 @@ fun LoginScreen(
         }
     }
 
-    Box(
+    val schoolCode = remember(currentSchoolName) {
+        Regex("\\d+").find(currentSchoolName)?.value?.take(3)
+            ?: currentSchoolName.trim().split(" ").filter { it.isNotBlank() }.take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("").ifEmpty { "M" }
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(AppBackground)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.Center
+            .navigationBarsPadding()
     ) {
-        // Settings / Subdomain icon at top right
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(16.dp)
-        ) {
-            IconButton(
-                onClick = {
-                    showSchoolPickerDialog = true
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.School,
-                    contentDescription = "Maktabni tanlash",
-                    tint = TextMuted
-                )
-            }
-        }
+        EditorialSubTopBar(
+            title = "Tizimga kirish",
+            subtitle = "2-qadam · 2 dan",
+            onBack = onChangeSchool
+        )
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header Logo & Branding
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.White,
-                    modifier = Modifier.size(72.dp),
-                    shadowElevation = 4.dp
+            // Selected School Card (v2 ShapeMd + CircleShape badge)
+            Surface(
+                color = CardBackground,
+                border = BorderStroke(1.dp, BorderLight),
+                shape = ShapeMd,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(ShapeMd)
+                    .clickable { onChangeSchool() }
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(4.dp)
+                        modifier = Modifier.size(34.dp).clip(CircleShape).background(OxfordSlate),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_logo),
-                            contentDescription = "Farzandim Logo",
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        Text(schoolCode, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White)
                     }
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = "Farzandim O'qituvchi",
-                    style = Typography.headlineMedium,
-                    color = OxfordSlate
-                )
-                Text(
-                    text = "O'qituvchilar uchun jurnal va baholash portali",
-                    style = Typography.bodyMedium,
-                    color = TextSecondary
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Input: Phone Number
-            OutlinedTextField(
-                value = phoneInput,
-                onValueChange = { input ->
-                    val digits = input.filter { it.isDigit() }
-                    val local = if (digits.startsWith("998") && digits.length > 9) {
-                        digits.drop(3)
-                    } else if (digits.startsWith("998") && digits.length <= 3) {
-                        ""
-                    } else {
-                        digits
-                    }
-                    if (local.length <= 9) {
-                        phoneInput = local
-                    }
-                },
-                label = { Text("Telefon raqami") },
-                placeholder = { Text("90 123 45 67") },
-                prefix = {
-                    Text(
-                        text = "+998 ",
-                        color = OxfordSlate,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp
-                    )
-                },
-                visualTransformation = phoneTransformation,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(8.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Phone,
-                        contentDescription = null,
-                        tint = TextSecondary
-                    )
-                }
-            )
-
-            // Input: Password
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text("Parol") },
-                placeholder = { Text("Parolingizni kiriting") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(8.dp),
-                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.Lock, contentDescription = null, tint = TextSecondary)
-                },
-                trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                        Icon(
-                            imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                            contentDescription = null,
-                            tint = TextSecondary
-                        )
-                    }
-                }
-            )
-
-            // Error Banner
-            if (uiState is AuthUiState.Error) {
-                Surface(
-                    color = RoseBadgeBg,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, RoseBadgeBorder),
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.ErrorOutline, contentDescription = null, tint = RoseBadge)
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = (uiState as AuthUiState.Error).message,
-                            color = RoseBadge,
-                            fontSize = 12.sp
+                            text = currentSchoolName.ifBlank { "$currentSubdomain.farzandim-edu.uz" },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "$currentSubdomain.farzandim-edu.uz",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = TextMuted
+                        )
+                    }
+                    Text(
+                        text = "O'zgartirish",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = HarvardCrimson
+                    )
+                }
+            }
+
+            // Phone Input
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "TELEFON RAQAM",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.8.sp,
+                    color = TextMuted
+                )
+                OutlinedTextField(
+                    value = phoneInput,
+                    onValueChange = { input ->
+                        viewModel.clearError()
+                        val digits = input.filter { it.isDigit() }
+                        val local = if (digits.startsWith("998") && digits.length > 9) digits.drop(3)
+                        else if (digits.startsWith("998") && digits.length <= 3) ""
+                        else digits
+                        if (local.length <= 9) phoneInput = local
+                    },
+                    placeholder = { Text("90 123 45 67") },
+                    prefix = {
+                        Text("+998 ", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    },
+                    visualTransformation = phoneTransformation,
+                    singleLine = true,
+                    shape = ShapeMd,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = OxfordSlate,
+                        unfocusedBorderColor = BorderMedium,
+                        focusedContainerColor = CardBackground,
+                        unfocusedContainerColor = CardBackground
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Password Input
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "PAROL",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.8.sp,
+                    color = TextMuted
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = {
+                        viewModel.clearError()
+                        password = it
+                    },
+                    placeholder = { Text("Parolingizni kiriting") },
+                    singleLine = true,
+                    shape = ShapeMd,
+                    isError = uiState is AuthUiState.Error,
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                contentDescription = null,
+                                tint = TextMuted
+                            )
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = OxfordSlate,
+                        unfocusedBorderColor = BorderMedium,
+                        errorBorderColor = HarvardCrimson,
+                        focusedContainerColor = CardBackground,
+                        unfocusedContainerColor = CardBackground
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (errState != null) {
+                    if (remainingLockSeconds > 0) {
+                        val mins = remainingLockSeconds / 60
+                        val secs = remainingLockSeconds % 60
+                        Surface(
+                            color = RoseBadgeBg,
+                            border = BorderStroke(1.dp, RoseBadgeBorder),
+                            shape = ShapeMd,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.LockClock, contentDescription = null, tint = RoseBadge, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = String.format("Bloklandi · %02d:%02d dan so'ng qayta urinib ko'ring", mins, secs),
+                                    color = RoseBadge,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    } else {
+                        val errMsg = if (errState.remainingAttempts != null && errState.remainingAttempts > 0) {
+                            "${errState.message}. ${errState.remainingAttempts} ta urinish qoldi."
+                        } else {
+                            errState.message
+                        }
+                        Text(
+                            text = errMsg,
+                            color = HarvardCrimson,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
             }
 
-            // Submit Button
-            Button(
+            // Remember me & Forgot Password
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { rememberMe = !rememberMe }
+                ) {
+                    Checkbox(
+                        checked = rememberMe,
+                        onCheckedChange = { rememberMe = it },
+                        colors = CheckboxDefaults.colors(checkedColor = OxfordSlate)
+                    )
+                    Text("Meni eslab qol", fontSize = 13.sp, color = TextSecondary)
+                }
+
+                TextButton(onClick = { showForgotDialog = true }) {
+                    Text(
+                        text = "Parolni unutdim",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = HarvardCrimson
+                    )
+                }
+            }
+
+            Surface(
+                color = AppBackground,
+                border = BorderStroke(1.dp, BorderLight),
+                shape = ShapeMd,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "Kirgandan so'ng ilovani himoyalash uchun 4 xonali PIN kod o'rnatasiz.",
+                        fontSize = 12.sp,
+                        color = TextMuted
+                    )
+                }
+            }
+
+            EditorialButton(
+                text = "Kirish",
+                style = EditorialButtonStyle.CRIMSON,
+                enabled = remainingLockSeconds <= 0,
+                isLoading = uiState is AuthUiState.Loading,
                 onClick = {
                     viewModel.login(if (phoneInput.isNotBlank()) "+998$phoneInput" else "", password)
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = HarvardCrimson),
-                enabled = uiState !is AuthUiState.Loading
-            ) {
-                if (uiState is AuthUiState.Loading) {
-                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                } else {
-                    Text(
-                        text = "Tizimga kirish",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-            }
+                modifier = Modifier.fillMaxWidth()
+            )
 
-            // School Selector Link
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = GrayBadgeBg,
-                border = androidx.compose.foundation.BorderStroke(1.dp, BorderLight),
-                modifier = Modifier.clickable { showSchoolPickerDialog = true }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.School,
-                        contentDescription = null,
-                        tint = HarvardCrimson,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = currentSchoolName.ifBlank { "$currentSubdomain.farzandim-edu.uz" },
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = OxfordSlate
-                    )
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = "O'zgartirish",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                Text("Kirish orqali ", fontSize = 12.sp, color = TextMuted)
+                Text(
+                    text = "maxfiylik siyosati",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = HarvardCrimson,
+                    modifier = Modifier.clickable {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://farzandim-edu.uz/privacy")))
+                        } catch (_: Exception) {}
+                    }
+                )
+                Text("ga rozilik bildirasiz", fontSize = 12.sp, color = TextMuted)
             }
         }
     }
 
-    // Searchable School Picker Dialog
-    if (showSchoolPickerDialog) {
-        SchoolPickerDialog(
-            schools = availableSchools,
-            isLoading = isLoadingSchools,
-            currentSubdomain = currentSubdomain,
-            onDismiss = { showSchoolPickerDialog = false },
-            onSelectSchool = { school ->
-                viewModel.selectSchool(school)
+    if (showForgotDialog) {
+        AlertDialog(
+            onDismissRequest = { showForgotDialog = false },
+            shape = ShapeDialog,
+            containerColor = CardBackground,
+            title = {
+                Text("Parolni tiklash", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = TextPrimary)
             },
-            onRefresh = { viewModel.loadSchools() },
-            onManualSubdomain = { manualSub ->
-                viewModel.saveSubdomain(manualSub)
+            text = {
+                Text(
+                    text = "Parolingizni unutgan bo'lsangiz, maktabingiz ma'muriga (Admin) murojaat qiling — u sizga yangi vaqtinchalik parol beradi.",
+                    fontSize = 13.sp,
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                EditorialButton(
+                    text = "Tushunarli",
+                    style = EditorialButtonStyle.OXFORD,
+                    compact = true,
+                    onClick = { showForgotDialog = false }
+                )
             }
         )
     }

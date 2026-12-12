@@ -2,71 +2,97 @@ package uz.farzandim.parent.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Primary & Accent: Sky Blue & Sunset Orange (Warm, Non-Academic, Friendly Fintech)
-val SkyBluePrimary = Color(0xFF0284C7)
-val SkyBlueLight = Color(0xFF38BDF8)
-val SkyBlueContainer = Color(0xFFE0F2FE)
-val SkyBlueDark = Color(0xFF0369A1)
+// ─────────────────────────────────────────────────────────────────────────────
+// Farzandim · dizayn tizimi (maket: "Farzandim Ota-ona ilovasi maketi")
+// Material 3 asosida. Bitta asosiy rang (Indigo), baholar uchun 4 ta semantik rang.
+// ─────────────────────────────────────────────────────────────────────────────
 
-val SunsetOrangeAccent = Color(0xFFF97316)
-val SunsetOrangeLight = Color(0xFFFB923C)
-val SunsetOrangeContainer = Color(0xFFFFEDD5)
-val SunsetOrangeDark = Color(0xFFC2410C)
+// Asosiy (Indigo)
+val IndigoPrimary = Color(0xFF4F46E5)       // tugma, faol holat
+val IndigoDark = Color(0xFF3730A3)          // matn, nav
+val IndigoContainer = Color(0xFFEEF2FF)     // tanlangan fon
+val IndigoBorder = Color(0xFFC7D2FE)        // yangi element chegarasi
+val IndigoPill = Color(0xFFE0E7FF)          // nav tanlangan "pill"
+val IndigoLight = Color(0xFF6366F1)
 
-// Neutrals
-val AppBackground = Color(0xFFFFFFFF)
+// Ogohlantirish (qarz, izoh)
+val WarningOrange = Color(0xFFC2410C)
+val WarningOrangeBg = Color(0xFFFFF4EB)
+val DangerRed = Color(0xFFB91C1C)
+val BadgeRed = Color(0xFFDC2626)
+
+// Eski nomlar (kod bazasi bo'ylab ishlatiladi) → yangi Indigo palitraga yo'naltirilgan
+val SkyBluePrimary = IndigoPrimary
+val SkyBlueLight = IndigoLight
+val SkyBlueContainer = IndigoContainer
+val SkyBlueDark = IndigoDark
+
+val SunsetOrangeAccent = WarningOrange
+val SunsetOrangeLight = Color(0xFFEA580C)
+val SunsetOrangeContainer = WarningOrangeBg
+val SunsetOrangeDark = WarningOrange
+
+// Neytral — #FFFFFF kartalar #F4F5F9 fon ustida
+val AppBackground = Color(0xFFF4F5F9)
 val CardBackground = Color(0xFFFFFFFF)
-val CardBackgroundSecondary = Color(0xFFF8FAFC)
-val BorderLight = Color(0xFFE2E8F0)
-val BorderMedium = Color(0xFFCBD5E1)
+val CardBackgroundSecondary = Color(0xFFF9FAFB)
+val BorderLight = Color(0xFFE5E7EB)
+val BorderMedium = Color(0xFFD1D5DB)
 val CardBorder = BorderLight
 val SoftSlateCard = CardBackgroundSecondary
+val DividerSoft = Color(0xFFF1F2F5)
+val ChipNeutralBg = Color(0xFFF3F4F6)
 
-val TextPrimary = Color(0xFF0F172A)
-val TextSecondary = Color(0xFF475569)
-val TextMuted = Color(0xFF94A3B8)
+val TextPrimary = Color(0xFF1F2937)
+val TextSecondary = Color(0xFF4B5563)
+val TextMuted = Color(0xFF6B7280)
 val TextTertiary = TextMuted
+val TextHint = Color(0xFF9CA3AF)
 
-// Semantic Grade Badges
-// 5 - Excellent
-val GradeMint = Color(0xFF10B981)
-val GradeMintBg = Color(0xFFECFDF5)
+// Baho belgilari
+// 5 — A'lo
+val GradeMint = Color(0xFF047857)
+val GradeMintBg = Color(0xFFE7F8F0)
 val GradeMintBorder = Color(0xFFA7F3D0)
 val GradeMintText = Color(0xFF047857)
 
-// 4 - Good
-val GradeSky = Color(0xFF0284C7)
-val GradeSkyBg = Color(0xFFE0F2FE)
-val GradeSkyBorder = Color(0xFFBAE6FD)
-val GradeSkyText = Color(0xFF0369A1)
+// 4 — Yaxshi
+val GradeSky = Color(0xFF1D4ED8)
+val GradeSkyBg = Color(0xFFEAF1FF)
+val GradeSkyBorder = Color(0xFFBFD4FF)
+val GradeSkyText = Color(0xFF1D4ED8)
 
-// 3 - Satisfactory
-val GradeAmber = Color(0xFFF59E0B)
-val GradeAmberBg = Color(0xFFFFFBEB)
+// 3 — Qoniqarli
+val GradeAmber = Color(0xFFB45309)
+val GradeAmberBg = Color(0xFFFFF6E0)
 val GradeAmberBorder = Color(0xFFFDE68A)
 val GradeAmberText = Color(0xFFB45309)
 
-// 2 - Needs Attention
-val GradeCoral = Color(0xFFEF4444)
-val GradeCoralBg = Color(0xFFFEF2F2)
+// 2 — Yomon
+val GradeCoral = Color(0xFFB91C1C)
+val GradeCoralBg = Color(0xFFFDECEC)
 val GradeCoralBorder = Color(0xFFFECACA)
 val GradeCoralText = Color(0xFFB91C1C)
 
-// Behavior Badge (★)
-val BehaviorViolet = Color(0xFF8B5CF6)
-val BehaviorVioletBg = Color(0xFFF5F3FF)
-val BehaviorVioletBorder = Color(0xFFDDD6FE)
-val BehaviorVioletText = Color(0xFF6D28D9)
+// Xulq belgisi
+val BehaviorViolet = Color(0xFF374151)
+val BehaviorVioletBg = Color(0xFFF3F4F6)
+val BehaviorVioletBorder = Color(0xFFE5E7EB)
+val BehaviorVioletText = Color(0xFF374151)
 
-// Attendance Badges
-val AttPresentBg = Color(0xFFF0FDFA)
-val AttPresentText = Color(0xFF0F766E)
-val AttPresentBorder = Color(0xFF99F6E4)
+// Davomat
+val AttPresentBg = GradeMintBg
+val AttPresentText = GradeMintText
+val AttPresentBorder = GradeMintBorder
 
-val AttLateBg = Color(0xFFFEF3C7)
-val AttLateText = Color(0xFFA16207)
-val AttLateBorder = Color(0xFFFDE047)
+val AttLateBg = WarningOrangeBg
+val AttLateText = WarningOrange
+val AttLateBorder = Color(0xFFFED7AA)
 
-val AttAbsentBg = Color(0xFFFEE2E2)
-val AttAbsentText = Color(0xFFDC2626)
-val AttAbsentBorder = Color(0xFFFCA5A5)
+val AttAbsentBg = GradeCoralBg
+val AttAbsentText = GradeCoralText
+val AttAbsentBorder = GradeCoralBorder
+
+// Pushti (AI hisobot ikonka foni)
+val PinkTileBg = Color(0xFFFDE7F1)
+val PinkTileFg = Color(0xFF9D174D)

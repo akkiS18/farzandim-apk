@@ -1,59 +1,82 @@
 package uz.farzandim.parent.ui.screens.comments
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.RestaurantMenu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import uz.farzandim.parent.R
+import uz.farzandim.parent.data.local.entity.ParentGradeEntity
 import uz.farzandim.parent.data.model.CommentItemDto
-import uz.farzandim.parent.ui.components.GradeBadge
+import uz.farzandim.parent.ui.components.GradeCommentBottomSheet
+import uz.farzandim.parent.ui.components.MenuCommentBottomSheet
+import uz.farzandim.parent.ui.components.gradeColors
 import uz.farzandim.parent.ui.theme.*
 import uz.farzandim.parent.ui.viewmodel.ParentViewModel
 
-enum class CommentFilter(val label: String) {
-    ALL("Barchasi"),
+data class CommentThread(
+    val key: String,
+    val subjectName: String?,
+    val targetLabel: String,
+    val gradeId: Int?,
+    val menuDate: String?,
+    val latestMessage: CommentItemDto,
+    val messages: List<CommentItemDto>
+) {
+    val latestItem: CommentItemDto get() = latestMessage
+    val messageCount: Int get() = messages.size
+}
+
+private enum class MessageFilterTab(val label: String) {
+    ALL("Hammasi"),
     GRADES("Baholar"),
     MENU("Taomnoma")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Maket `Xabarlar.dc.html` & `X-Bosh.dc.html`:
+ * Oq header, pill tablar (`Hammasi`, `Baholar`, `Taomnoma`, `E'lonlar` ga tez o'tish),
+ * yagona oq ro'yxat `#F1F2F5` ajratuvchilar bilan, va 96dp `#EEF2FF` bo'sh holat.
+ */
 @Composable
 fun CommentsScreen(
     viewModel: ParentViewModel,
+    onOpenAnnouncements: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val comments by viewModel.comments.collectAsState()
-    var selectedFilter by remember { mutableStateOf(CommentFilter.ALL) }
-    var selectedCommentForReply by remember { mutableStateOf<CommentItemDto?>(null) }
-    var replyText by remember { mutableStateOf("") }
-    var isSending by remember { mutableStateOf(false) }
+    val commentsFeed by viewModel.comments.collectAsState()
+    val unreadAnnCount by viewModel.unreadAnnouncementsCount.collectAsState()
+    val grades by viewModel.grades.collectAsState()
+    val activeChatMessages by viewModel.activeChatMessages.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
 
-    val filteredComments = remember(comments, selectedFilter) {
-        when (selectedFilter) {
-            CommentFilter.ALL -> comments
-            CommentFilter.GRADES -> comments.filter { it.type == "GRADE" || it.gradeId != null }
-            CommentFilter.MENU -> comments.filter { it.type == "MENU" || it.gradeId == null }
+    var selectedTab by remember { mutableStateOf(MessageFilterTab.ALL) }
+    var selectedGradeThread by remember { mutableStateOf<CommentThread?>(null) }
+    var selectedMenuDate by remember { mutableStateOf<String?>(null) }
+
+    val allThreads = remember(commentsFeed) { groupCommentsIntoThreads(commentsFeed) }
+    val filteredThreads = remember(allThreads, selectedTab) {
+        when (selectedTab) {
+            MessageFilterTab.ALL -> allThreads
+            MessageFilterTab.GRADES -> allThreads.filter { it.gradeId != null }
+            MessageFilterTab.MENU -> allThreads.filter { it.menuDate != null }
         }
     }
 
@@ -61,232 +84,342 @@ fun CommentsScreen(
         viewModel.fetchComments()
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(AppBackground)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Header
+        // White Header (Xabarlar.dc.html)
+        Surface(color = CardBackground, modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = stringResource(id = R.string.comments_title),
-                    style = Typography.headlineSmall,
+                    text = "Xabarlar",
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Filter Chips
-                LazyRow(
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(CommentFilter.values()) { filter ->
-                        val isSelected = filter == selectedFilter
+                    MessageFilterTab.entries.forEach { tab ->
+                        val selected = selectedTab == tab
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isSelected) SkyBluePrimary else CardBackgroundSecondary,
-                            border = if (isSelected) null else BorderStroke(1.dp, CardBorder),
-                            modifier = Modifier.clickable { selectedFilter = filter }
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (selected) TextPrimary else ChipNeutralBg,
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable { selectedTab = tab }
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            ) {
+                                Text(
+                                    text = tab.label,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (selected) Color.White else Color(0xFF374151)
+                                )
+                            }
+                        }
+                    }
+
+                    // Quick jump to Announcements pill
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = ChipNeutralBg,
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(onClick = onOpenAnnouncements)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp)
                         ) {
                             Text(
-                                text = filter.label,
-                                style = Typography.labelMedium,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else TextPrimary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                text = "E'lonlar",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF374151)
                             )
+                            if (unreadAnnCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(18.dp)
+                                        .widthIn(min = 18.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(WarningOrange)
+                                        .padding(horizontal = 5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = unreadAnnCount.toString(),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+        HorizontalDivider(color = BorderLight)
 
-            // Comments List
-            if (filteredComments.isEmpty()) {
-                Box(
+        when {
+            isLoading && allThreads.isEmpty() -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = IndigoPrimary)
+                }
+            }
+
+            filteredThreads.isEmpty() -> {
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 72.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .clip(CircleShape)
+                            .background(IndigoContainer),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = SkyBlueContainer,
-                            modifier = Modifier.size(60.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Forum,
-                                    contentDescription = null,
-                                    tint = SkyBluePrimary,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = stringResource(id = R.string.no_messages),
-                            style = Typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextSecondary
+                        Icon(
+                            imageVector = Icons.Outlined.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = IndigoPrimary,
+                            modifier = Modifier.size(44.dp)
                         )
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Hali xabar yo'q",
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "O'qituvchi baho bo'yicha izoh qoldirsa, shu yerda ko'rinadi.",
+                        fontSize = 14.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
                 }
-            } else {
+            }
+
+            else -> {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(CardBackground)
                 ) {
-                    items(filteredComments) { item ->
-                        CommentCard(
-                            item = item,
-                            onClick = { selectedCommentForReply = item }
+                    itemsIndexed(filteredThreads, key = { _, t -> t.key }) { index, thread ->
+                        if (index > 0) {
+                            HorizontalDivider(color = DividerSoft)
+                        }
+                        CommentThreadRow(
+                            thread = thread,
+                            linkedGrade = thread.gradeId?.let { id -> grades.firstOrNull { it.id == id } },
+                            onClick = {
+                                if (thread.gradeId != null) {
+                                    viewModel.loadGradeChat(thread.gradeId)
+                                    selectedGradeThread = thread
+                                } else if (thread.menuDate != null) {
+                                    val pid = thread.latestMessage.parentId
+                                    viewModel.loadMenuChat(thread.menuDate, pid)
+                                    selectedMenuDate = thread.menuDate
+                                }
+                            }
                         )
                     }
                 }
             }
         }
+    }
 
-        // Reply Bottom Sheet
-        if (selectedCommentForReply != null) {
-            val target = selectedCommentForReply!!
-            ModalBottomSheet(
-                onDismissRequest = {
-                    selectedCommentForReply = null
-                    replyText = ""
-                },
-                containerColor = CardBackground,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    selectedGradeThread?.let { thread ->
+        val gId = thread.gradeId ?: return@let
+        val grade = grades.firstOrNull { it.id == gId } ?: ParentGradeEntity(
+            id = gId,
+            studentId = 0,
+            subjectId = null,
+            subjectName = thread.subjectName ?: "Baho",
+            teacherName = thread.latestMessage.authorName,
+            value = thread.latestMessage.gradeValue ?: "",
+            numericValue = null,
+            gradeDate = thread.latestMessage.createdAt?.take(10) ?: "",
+            gradeType = "MASTERY",
+            gradeCategory = "DAILY",
+            lessonNumber = null,
+            status = null,
+            approvedByParent = true,
+            createdAt = thread.latestMessage.createdAt
+        )
+        val threadComments = activeChatMessages.ifEmpty { thread.messages }
+        GradeCommentBottomSheet(
+            grade = grade,
+            comments = threadComments,
+            onSendComment = { text -> viewModel.createGradeComment(gId, text) },
+            onDismiss = {
+                selectedGradeThread = null
+                viewModel.clearActiveChat()
+            }
+        )
+    }
+
+    selectedMenuDate?.let { mDate ->
+        MenuCommentBottomSheet(
+            menuDate = mDate,
+            comments = activeChatMessages,
+            onSendComment = { text -> viewModel.createMenuComment(mDate, text) },
+            onDismiss = {
+                selectedMenuDate = null
+                viewModel.clearActiveChat()
+            }
+        )
+    }
+}
+
+@Composable
+private fun CommentThreadRow(
+    thread: CommentThread,
+    linkedGrade: ParentGradeEntity?,
+    onClick: () -> Unit
+) {
+    val latest = thread.latestMessage
+    val isFromTeacher = !latest.resolvedRole.equals("PARENT", ignoreCase = true) && (
+        latest.resolvedRole.equals("TEACHER", ignoreCase = true) ||
+            latest.resolvedRole.equals("ADMIN", ignoreCase = true) ||
+            latest.resolvedRole.equals("MAIN_TEACHER", ignoreCase = true) ||
+            latest.resolvedRole.equals("SUBJECT_TEACHER", ignoreCase = true)
+        )
+    val rowBg = if (isFromTeacher) Color(0xFFF7F7FF) else CardBackground
+    val avatarBg = when {
+        thread.menuDate != null -> GradeAmberBg
+        isFromTeacher -> IndigoPrimary
+        else -> IndigoPill
+    }
+    val avatarFg = when {
+        thread.menuDate != null -> GradeAmberText
+        isFromTeacher -> Color.White
+        else -> IndigoDark
+    }
+    val authorTitle = latest.authorName?.takeIf { it.isNotBlank() }
+        ?: thread.subjectName
+        ?: "O'qituvchi"
+    val initials = authorTitle.trim().split(" ").filter { it.isNotBlank() }
+        .take(2).joinToString("") { it.first().uppercaseChar().toString() }
+        .ifEmpty { "O'" }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(rowBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(avatarBg),
+            contentAlignment = Alignment.Center
+        ) {
+            if (thread.menuDate != null) {
+                Icon(Icons.Outlined.RestaurantMenu, null, tint = avatarFg, modifier = Modifier.size(22.dp))
+            } else {
+                Text(initials, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = avatarFg)
+            }
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
-                        .padding(bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(
-                        text = target.subjectName ?: "Muloqot",
-                        style = Typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
+                Text(
+                    text = authorTitle,
+                    fontSize = 14.5.sp,
+                    fontWeight = if (isFromTeacher) FontWeight.Bold else FontWeight.Medium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                val timeLabel = latest.createdAt?.let { raw ->
+                    if (raw.length >= 16) raw.substring(11, 16) else raw.take(10)
+                } ?: ""
+                Text(
+                    text = timeLabel,
+                    fontSize = 12.sp,
+                    fontWeight = if (isFromTeacher) FontWeight.Medium else FontWeight.Normal,
+                    color = if (isFromTeacher) IndigoDark else TextMuted
+                )
+            }
 
-                    // Previous message quotation
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = CardBackgroundSecondary,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = target.authorName,
-                                style = Typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = SkyBluePrimary
-                            )
-                            Text(
-                                text = target.content,
-                                style = Typography.bodySmall,
-                                color = TextSecondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+            Text(
+                text = thread.targetLabel,
+                fontSize = 12.5.sp,
+                color = TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
-                    // Input
-                    OutlinedTextField(
-                        value = replyText,
-                        onValueChange = { replyText = it },
-                        placeholder = {
-                            Text(
-                                text = stringResource(id = R.string.chat_input_hint),
-                                style = Typography.bodyMedium,
-                                color = TextMuted
-                            )
-                        },
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val preview = if (isFromTeacher) latest.content else "Siz: ${latest.content}"
+                Text(
+                    text = preview,
+                    fontSize = 13.5.sp,
+                    fontWeight = if (isFromTeacher) FontWeight.Medium else FontWeight.Normal,
+                    color = if (isFromTeacher) TextPrimary else TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                val gradeVal = linkedGrade?.value ?: latest.gradeValue
+                if (!gradeVal.isNullOrBlank()) {
+                    val (gBg, gFg) = gradeColors(gradeVal, linkedGrade?.gradeType)
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(100.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = SkyBluePrimary,
-                            unfocusedBorderColor = BorderLight
-                        )
-                    )
-
-                    // Send Button
-                    Button(
-                        onClick = {
-                            if (replyText.isNotBlank() && !isSending) {
-                                isSending = true
-                                if (target.gradeId != null) {
-                                    viewModel.createGradeComment(target.gradeId, replyText) {
-                                        isSending = false
-                                        selectedCommentForReply = null
-                                        replyText = ""
-                                    }
-                                } else {
-                                    viewModel.createMenuComment(
-                                        menuDate = target.createdAt?.take(10).orEmpty(),
-                                        content = replyText
-                                    ) {
-                                        isSending = false
-                                        selectedCommentForReply = null
-                                        replyText = ""
-                                    }
-                                }
-                            }
-                        },
-                        enabled = replyText.isNotBlank() && !isSending,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = SkyBluePrimary,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(gBg),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (isSending) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                color = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        } else {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = stringResource(id = R.string.send_btn),
-                                    style = Typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                        Text(gradeVal, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = gFg)
                     }
                 }
             }
@@ -294,96 +427,42 @@ fun CommentsScreen(
     }
 }
 
-@Composable
-private fun CommentCard(
-    item: CommentItemDto,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isMenu = item.type == "MENU" || item.gradeId == null
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = CardBackground,
-        border = BorderStroke(1.dp, CardBorder),
-        shadowElevation = 1.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Icon
-            Surface(
-                shape = CircleShape,
-                color = if (isMenu) SunsetOrangeContainer else SkyBlueContainer,
-                modifier = Modifier.size(42.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isMenu) Icons.Default.Restaurant else Icons.Default.School,
-                        contentDescription = null,
-                        tint = if (isMenu) SunsetOrangeAccent else SkyBluePrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            // Content
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = item.subjectName ?: if (isMenu) "Taomnoma" else "Dars izohi",
-                        style = Typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = item.createdAt?.take(10).orEmpty(),
-                        style = Typography.labelSmall,
-                        color = TextMuted
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Text(
-                    text = item.authorName,
-                    style = Typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SkyBluePrimary
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = item.content,
-                    style = Typography.bodySmall,
-                    color = TextSecondary,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // Grade badge if available
-            item.gradeValue?.let { gVal ->
-                GradeBadge(
-                    value = gVal,
-                    gradeType = "MASTERY",
-                    onClick = {}
-                )
-            }
+fun buildCommentThreadKey(item: CommentItemDto): String {
+    return when {
+        item.gradeId != null -> "GRADE-${item.gradeId}"
+        !item.menuDate.isNullOrBlank() || item.type.equals("MENU", ignoreCase = true) -> {
+            val d = (item.menuDate ?: item.createdAt ?: "").take(10)
+            "MENU-${item.parentId ?: 0}-$d"
         }
+        else -> "OTHER-${item.id}"
     }
+}
+
+fun groupCommentsIntoThreads(comments: List<CommentItemDto>): List<CommentThread> {
+    return comments
+        .groupBy { buildCommentThreadKey(it) }
+        .map { (key, list) ->
+            val sorted = list.sortedBy { it.createdAt ?: "" }
+            val latest = sorted.last()
+            val subject = sorted.firstNotNullOfOrNull { it.subjectName }
+            val gradeVal = sorted.firstNotNullOfOrNull { it.gradeValue }
+            val label = when {
+                latest.gradeId != null -> listOfNotNull(
+                    subject ?: "Baho",
+                    gradeVal?.let { "Baho: $it" }
+                ).joinToString(" · ")
+                !latest.menuDate.isNullOrBlank() -> "Oshxona taomnomasi · ${latest.menuDate.take(10)}"
+                else -> "Xabar"
+            }
+            CommentThread(
+                key = key,
+                subjectName = subject,
+                targetLabel = label,
+                gradeId = latest.gradeId,
+                menuDate = latest.menuDate?.take(10),
+                latestMessage = latest,
+                messages = sorted
+            )
+        }
+        .sortedByDescending { it.latestMessage.createdAt ?: "" }
 }

@@ -19,7 +19,7 @@ import uz.farzandim.parent.data.local.entity.*
         BookEntity::class,
         SyncQueueEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class ParentDatabase : RoomDatabase() {
@@ -34,6 +34,11 @@ abstract class ParentDatabase : RoomDatabase() {
     abstract fun syncQueueDao(): SyncQueueDao
 
     companion object {
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `books` ADD COLUMN `location` TEXT")
+            }
+        }
         // parent_schedules is only a cache of the backend; it now holds one schedule per week,
         // so the old mixed-period rows are dropped and refetched.
         val MIGRATION_5_6 = object : Migration(5, 6) {

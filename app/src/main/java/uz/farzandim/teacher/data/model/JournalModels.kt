@@ -12,7 +12,9 @@ data class ClassItem(
 
 data class SubjectItem(
     @SerializedName("id") val id: Int,
-    @SerializedName("name") val name: String
+    @SerializedName("name") val name: String,
+    @SerializedName("total_slots") val totalSlots: Int = 0,
+    @SerializedName("filled_count") val filledCount: Int = 0
 )
 
 data class LessonPlanDto(
@@ -57,7 +59,31 @@ data class ClassScheduleItemDto(
     @SerializedName("lesson_number") val lessonNumber: Int,
     @SerializedName("subject_id") val subjectId: Int,
     @SerializedName("subject_name") val subjectName: String? = null,
-    @SerializedName("room") val room: String? = null
+    @SerializedName("room") val room: String? = null,
+    @SerializedName("teacher_id") val teacherId: Int? = null,
+    @SerializedName("teacher_name") val teacherName: String? = null,
+    @SerializedName("start_time") val startTime: String? = null,
+    @SerializedName("end_time") val endTime: String? = null,
+    @SerializedName("can_edit") val canEdit: Boolean = false,
+    @SerializedName("start_date") val startDate: String? = null,
+    @SerializedName("end_date") val endDate: String? = null,
+    @SerializedName("topic_name") val topicName: String? = null,
+    @SerializedName("homework") val homework: String? = null
+)
+
+data class GateAttendanceItemDto(
+    @SerializedName("mapped") val mapped: Boolean = false,
+    @SerializedName("incoming_time") val incomingTime: String? = null,
+    @SerializedName("outgoing_time") val outgoingTime: String? = null,
+    @SerializedName("late_minutes") val lateMinutes: Int = 0,
+    @SerializedName("early_minutes") val earlyMinutes: Int = 0,
+    @SerializedName("is_inside") val isInside: Boolean = false
+)
+
+data class ClassGateAttendanceResponse(
+    @SerializedName("enabled") val enabled: Boolean = false,
+    @SerializedName("date") val date: String = "",
+    @SerializedName("items") val items: Map<String, GateAttendanceItemDto> = emptyMap()
 )
 
 data class JournalLessonItem(
@@ -90,7 +116,7 @@ data class GradingSystemItem(
     @SerializedName("type") val type: String? = null,
     @SerializedName("min_value") val minValue: Double? = null,
     @SerializedName("max_value") val maxValue: Double? = null,
-    @SerializedName("options") val options: Any? = null,
+    @SerializedName("options") val options: List<GradingSystemOption>? = null,
     @SerializedName("is_active") val isActive: Boolean = false
 )
 

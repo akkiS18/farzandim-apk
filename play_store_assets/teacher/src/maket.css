@@ -1,0 +1,204 @@
+/* Farzandim O'qituvchi — Android maket umumiy tokenlari (web /teacher portalidan) */
+:root{
+  --cr:#A51C30;--cr-d:#8B1828;--cr-l:#FDF2F4;
+  --ox:#1E2B42;--ox-d:#141E2E;--ox-l:#F1F5F9;
+  --bg:#F8FAFC;--card:#FFFFFF;--bd:#E5E5E5;--bd2:#D4D4D4;--bd3:#F1F1F1;
+  --t1:#0F172A;--t2:#334155;--t3:#64748B;
+  --g5:#047857;--g5b:#ECFDF5;--g5r:#A7F3D0;
+  --g4:#1D4ED8;--g4b:#EFF6FF;--g4r:#BFDBFE;
+  --g3:#B45309;--g3b:#FFFBEB;--g3r:#FDE68A;
+  --g2:#B91C1C;--g2b:#FEF2F2;--g2r:#FECACA;
+}
+*{box-sizing:border-box}
+button,input,textarea,select{font:inherit;color:inherit}
+.ph{width:412px;height:915px;background:var(--bg);font-family:'Geist',system-ui,sans-serif;color:var(--t1);display:flex;flex-direction:column;position:relative;overflow:hidden;font-size:14px;line-height:1.4}
+.serif{font-family:'Merriweather',Georgia,serif}
+.mono{font-family:'Geist Mono',ui-monospace,monospace}
+.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.i.s{width:16px;height:16px}.i.xs{width:13px;height:13px}.i.l{width:28px;height:28px}.i.xl{width:40px;height:40px;stroke-width:1.6}
+.lbl{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--t3)}
+.lbl.dk{color:var(--t2)}
+.muted{color:var(--t3)}
+.crim{color:var(--cr)}
+/* App bar */
+.appbar{height:60px;background:#fff;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:2px;padding:0 4px;flex:none}
+.ib{width:48px;height:48px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:var(--t2);position:relative;padding:0;cursor:pointer;flex:none}
+.ab-t{flex:1;min-width:0;padding-left:4px}
+.ab-t b{font-family:'Merriweather',Georgia,serif;font-size:17px;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ab-t small{font-size:11px;color:var(--t3);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nb{position:absolute;top:7px;right:6px;min-width:18px;height:18px;padding:0 4px;background:var(--cr);color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border-radius:9px;border:2px solid #fff}
+.sync{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:var(--g5);padding:0 8px;height:28px;background:var(--g5b);border:1px solid var(--g5r)}
+.sync.off{color:var(--g3);background:var(--g3b);border-color:var(--g3r)}
+.av{width:36px;height:36px;background:var(--ox);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
+.av.lt{background:var(--ox-l);color:var(--ox);border:1px solid var(--bd)}
+.av.lg{width:64px;height:64px;font-size:22px}
+/* Layout */
+.ct{flex:1;min-height:0;overflow:hidden;padding:16px;display:flex;flex-direction:column;gap:16px}
+.ct.np{padding:0;gap:0}
+.card{background:#fff;border:1px solid var(--bd)}
+.pad{padding:14px 16px}
+.sh{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--bd);padding-bottom:8px;gap:8px}
+.hr{height:1px;background:var(--bd3)}
+.row{display:flex;align-items:center;gap:12px}
+.col{display:flex;flex-direction:column}
+.g4{gap:4px}.g6{gap:6px}.g8{gap:8px}.g10{gap:10px}.g12{gap:12px}.g16{gap:16px}
+.f1{flex:1;min-width:0}
+.sb{justify-content:space-between}
+.wrap{flex-wrap:wrap}
+.ttl{font-family:'Merriweather',Georgia,serif;font-weight:700;font-size:22px;line-height:1.25;margin:0;letter-spacing:-.01em}
+.h2{font-family:'Merriweather',Georgia,serif;font-weight:700;font-size:18px;line-height:1.3;margin:0}
+.h3{font-family:'Merriweather',Georgia,serif;font-weight:400;font-size:17px;color:var(--cr);margin:0;line-height:1.3}
+.sm{font-size:12px}.xs{font-size:11px}.b{font-weight:700}.sb6{font-weight:600}
+.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Buttons */
+.btn{height:48px;padding:0 18px;border:0;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.sm{height:40px;padding:0 14px;font-size:12px}
+.btn.w{width:100%}
+.b-cr{background:var(--cr);color:#fff}
+.b-ox{background:var(--ox);color:#fff}
+.b-ol{background:#fff;color:var(--t1);border:1px solid var(--bd2)}
+.b-gh{background:var(--bg);color:var(--t1);border:1px solid var(--bd)}
+.b-dg{background:var(--g2b);color:var(--g2);border:1px solid var(--g2r)}
+.b-tx{background:none;color:var(--cr);padding:0 8px}
+.lnk{color:var(--cr);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.06em;background:none;border:0;padding:0;cursor:pointer;text-decoration:none}
+/* Tags */
+.tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;border:1px solid;white-space:nowrap;line-height:16px}
+.t-g{background:var(--g5b);color:var(--g5);border-color:var(--g5r)}
+.t-b{background:var(--g4b);color:var(--g4);border-color:var(--g4r)}
+.t-a{background:var(--g3b);color:var(--g3);border-color:var(--g3r)}
+.t-r{background:var(--g2b);color:var(--g2);border-color:var(--g2r)}
+.t-s{background:var(--ox-l);color:var(--t2);border-color:var(--bd)}
+.t-o{background:var(--ox);color:#fff;border-color:var(--ox)}
+.t-c{background:var(--cr-l);color:var(--cr);border-color:#F5C2CB}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+/* Grade badges (round — webdagi "doiraviy badge") */
+.gb{width:38px;height:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;border:1.5px solid;position:relative;flex:none}
+.gb.sm{width:30px;height:30px;font-size:13px}
+.gb5{background:var(--g5b);color:var(--g5);border-color:#34D399}
+.gb4{background:var(--g4b);color:var(--g4);border-color:#60A5FA}
+.gb3{background:var(--g3b);color:var(--g3);border-color:#FBBF24}
+.gb2{background:var(--g2b);color:var(--g2);border-color:#F87171}
+.gb0{background:#fff;color:var(--t3);border:1.5px dashed var(--bd2)}
+.gb .lk{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border-radius:50%;background:var(--ox);color:#fff;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff}
+.gb .sn{position:absolute;right:-4px;top:-4px;width:16px;height:16px;border-radius:50%;background:var(--g5);color:#fff;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff}
+/* Chips & segmented */
+.chip{height:36px;padding:0 12px;border:1px solid var(--bd);background:#fff;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;color:var(--t2)}
+.chip.on{background:var(--ox);color:#fff;border-color:var(--ox)}
+.chip.cr{background:var(--cr);color:#fff;border-color:var(--cr)}
+.seg{display:flex;border:1px solid var(--bd2);background:#fff}
+.seg>*{flex:1;height:40px;border:0;background:none;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--t3);border-right:1px solid var(--bd2);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.seg>*:last-child{border-right:0}
+.seg>.on{background:var(--ox);color:#fff}
+.scr{display:flex;gap:8px;overflow:hidden}
+/* Forms */
+.fld{display:flex;flex-direction:column;gap:6px}
+.fld label{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);font-family:'Geist Mono',monospace}
+.inp{height:48px;border:1px solid var(--bd2);padding:0 14px;font-size:15px;background:#fff;width:100%;border-radius:0;outline:0;color:var(--t1)}
+.inp.fc{border:2px solid var(--ox);padding:0 13px}
+.inp.er{border:2px solid var(--cr);padding:0 13px}
+textarea.inp{height:auto;padding:12px 14px;line-height:1.45;resize:none}
+.sel{height:48px;border:1px solid var(--bd2);background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 14px;font-size:15px;width:100%;cursor:pointer}
+.hint{font-size:12px;color:var(--t3)}
+.err{font-size:12px;color:var(--cr);font-weight:600}
+.sw{width:44px;height:26px;background:var(--bd2);position:relative;flex:none;border:0;padding:0;cursor:pointer}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;background:#fff}
+.sw.on{background:var(--ox)}.sw.on::after{left:21px}
+.cb{width:22px;height:22px;border:2px solid var(--bd2);background:#fff;display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.cb.on{background:var(--ox);border-color:var(--ox)}
+/* Lists */
+.li{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#fff;border-bottom:1px solid var(--bd3);min-height:60px;text-decoration:none;color:inherit}
+.li .ttx{font-size:15px;font-weight:600;color:var(--t1)}
+.li .stx{font-size:12px;color:var(--t3)}
+.srch{height:44px;border:1px solid var(--bd);background:#fff;display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--t3);font-size:14px}
+/* Bottom nav */
+.bnav{height:72px;background:#fff;border-top:1px solid var(--bd);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:none}
+.bn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:500;color:var(--t3);border:0;border-top:3px solid transparent;background:none;text-decoration:none;position:relative}
+.bn.on{color:var(--cr);font-weight:700;border-top-color:var(--cr)}
+/* Bottom action bar */
+.abar{background:#fff;border-top:1px solid var(--bd);padding:10px 12px;display:flex;gap:8px;align-items:center;flex:none}
+/* Sheet / dialog */
+.scrim{position:absolute;inset:0;background:rgba(15,23,42,.5)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-top:3px solid var(--ox);display:flex;flex-direction:column}
+.grab{width:40px;height:4px;background:var(--bd2);margin:10px auto 4px}
+.sheet-h{padding:8px 20px 12px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dlg{position:absolute;left:24px;right:24px;background:#fff;border-top:3px solid var(--cr);padding:24px;display:flex;flex-direction:column;gap:14px}
+.snack{position:absolute;left:12px;right:12px;background:var(--ox);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px;font-size:13px}
+.fab{position:absolute;right:16px;width:56px;height:56px;background:var(--cr);color:#fff;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.fab.ext{width:auto;padding:0 18px;gap:8px;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+/* Banners */
+.ban{display:flex;align-items:center;gap:10px;padding:10px 16px;font-size:13px;font-weight:600;flex:none}
+.ban.w{background:var(--g3b);color:#78350F;border-bottom:1px solid var(--g3r)}
+.ban.e{background:var(--g2b);color:var(--g2);border-bottom:1px solid var(--g2r)}
+.ban.i{background:var(--g4b);color:#1E3A8A;border-bottom:1px solid var(--g4r)}
+.ban.ok{background:var(--g5b);color:#065F46;border-bottom:1px solid var(--g5r)}
+/* Weekday themes (webdagi weekDayThemes) */
+.wd{padding:2px 6px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#fff}
+.wd1{background:#2563EB}.wd2{background:#059669}.wd3{background:#9333EA}.wd4{background:#D97706}.wd5{background:#0D9488}.wd6{background:#EA580C}.wd0{background:#E11D48}
+.dnav{display:flex;align-items:stretch;height:44px;border:1px solid #93C5FD;background:#fff}
+.dnav>button{width:44px;border:0;background:none;color:var(--t2);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.dnav .dmid{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;background:rgba(239,246,255,.8);border-left:1px solid #93C5FD;border-right:1px solid #93C5FD;font-weight:700;font-size:14px}
+/* Skeleton */
+.sk{background:linear-gradient(90deg,#EEF0F3,#F6F7F9,#EEF0F3);height:12px}
+/* Tables */
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);text-align:left;padding:8px 10px;background:var(--bg);border-bottom:1px solid var(--bd);font-family:'Geist Mono',monospace}
+.tbl td{padding:10px;border-bottom:1px solid var(--bd3);vertical-align:top}
+
+/* ===================================================================
+   v2 · MOBIL BURCHAK TIZIMI — "Chetga tegsa to'g'ri, suzsa yumaloq"
+   0dp  : ekran chetiga tegadigan yuzalar — app bar, bottom nav, pastki
+          amal paneli, banner, edge-to-edge ro'yxat va jadval qatorlari.
+   r-xs : 4dp  — hafta kuni yorlig'i, kitob muqovasi, mayda yorliqlar
+   r-sm : 8dp  — jurnal kataklari, kod kataklari, kichik tanlov tugmalari
+   r-md : 12dp — tugma, input, select, qidiruv, segment, menyu, snackbar
+   r-lg : 16dp — karta, FAB, ro'yxat kartasi
+   r-xl : 24dp — bottom sheet (yuqori burchaklar), dialog
+   pill : teg, chip, sinxron belgisi, switch, drawer elementi
+   doira: baho badge, avatar, ikonka tugmalari
+   =================================================================== */
+:root{--r-xs:4px;--r-sm:8px;--r-md:12px;--r-lg:16px;--r-xl:24px;--r-pill:999px}
+.btn{border-radius:var(--r-md)}
+.btn.sm{border-radius:10px}
+.btn.b-tx{border-radius:var(--r-sm)}
+.inp,.sel,.srch{border-radius:var(--r-md)}
+.row[style*="gap: 0"]>span:first-child{border-radius:var(--r-md) 0 0 var(--r-md)}
+.row[style*="gap: 0"]>.inp{border-radius:0 var(--r-md) var(--r-md) 0}
+.seg{border-radius:var(--r-md);overflow:hidden}
+.chip,.tag,.sync{border-radius:var(--r-pill)}
+.card{border-radius:var(--r-lg);overflow:hidden}
+.av{border-radius:50%}
+.ib{border-radius:50%}
+.wd{border-radius:var(--r-xs)}
+.cb{border-radius:6px}
+.sw{border-radius:var(--r-pill)}.sw::after{border-radius:50%}
+.sk{border-radius:6px}
+.dnav{border-radius:var(--r-md);overflow:hidden}
+.grab{border-radius:2px}
+.sheet{border-top:0;border-radius:var(--r-xl) var(--r-xl) 0 0;overflow:hidden}
+.dlg{border-top:0;border-radius:var(--r-xl)}
+.snack{border-radius:var(--r-md)}
+.fab{border-radius:var(--r-lg)}
+.nb{border-radius:var(--r-pill)}
+/* Bottom nav: yuqori chiziq o'rniga faol pill indikator */
+.bn{border-top:0}
+.bn{height:100%;width:100%;border-radius:0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
+.bn:not(.on):active{background:var(--ox-l)}
+.bn.on{background:var(--ox);color:#fff;font-weight:700}
+.bn.on .i{color:#fff}
+/* Artboardlardagi lokal suzuvchi elementlar */
+:is(.ph,.ds) :is(.dd,.lc,.cc,.ls,.slot,.st,.an,.res,.cl,.tk,.skc,.op,.box){border-radius:var(--r-lg);overflow:hidden}
+:is(.ph,.ds) :is(.tpc,.menu,.qr button,.ty button,.sh2 button){border-radius:var(--r-md)}
+:is(.ph,.ds) .menu{overflow:hidden}
+:is(.ph,.ds) :is(.cell,.code span,.sl button){border-radius:var(--r-sm)}
+:is(.ph,.ds) .dy span{border-radius:6px}
+:is(.ph,.ds) .cv{border-radius:var(--r-xs)}
+:is(.ph,.ds) .pd{border-radius:50%}
+:is(.ph,.ds) .kp{border-radius:var(--r-lg);overflow:hidden}
+:is(.ph,.ds) .bb{border-radius:18px}
+:is(.ph,.ds) .bb.in{border-bottom-left-radius:4px}
+:is(.ph,.ds) .bb.out{border-bottom-right-radius:4px}
+:is(.ph,.ds) .dnv{border-radius:var(--r-md);overflow:hidden}
+/* Drawer: o'ng burchaklar yumaloq, elementlar pill */
+:is(.ph,.ds) .dr{border-radius:0 var(--r-lg) var(--r-lg) 0;border-right:0;overflow:hidden}
+:is(.ph,.ds) .di{margin:1px 12px;padding:0 16px;height:44px;border-left:0;border-radius:var(--r-pill)}
+:is(.ph,.ds) .di .c{border-radius:var(--r-pill)}

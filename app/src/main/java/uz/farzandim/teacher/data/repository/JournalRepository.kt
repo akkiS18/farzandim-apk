@@ -45,6 +45,70 @@ class JournalRepository(
         return gradeDao.getLastGradeDateBeforeForStudent(studentId, subjectId, beforeDate)
     }
 
+    fun getPendingGradesFlow(): Flow<List<GradeEntity>> = gradeDao.getPendingGradesFlow()
+
+    suspend fun getRecentStudentGrades(studentId: Int, subjectId: Int): List<GradeEntity> =
+        gradeDao.getRecentMasteryGradesForStudentSubject(studentId, subjectId)
+
+    suspend fun hasClassAnySchedule(classId: Int): Boolean {
+        return try {
+            val res = apiService.getClassSchedule(classId, date = null, startDate = null)
+            if (res.isSuccessful && res.body() != null) {
+                res.body()!!.isNotEmpty()
+            } else {
+                true
+            }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    suspend fun approveSelectedGrades(localIds: List<String>): Result<Int> {
+        if (localIds.isEmpty()) return Result.success(0)
+        val targets = gradeDao.getGradesByLocalIds(localIds).filter {
+            it.status != "approved" && it.syncStatus != "PENDING_DELETE" && it.syncStatus != "CONFLICT" && it.syncStatus != "REJECTED"
+        }
+        if (targets.isEmpty()) return Result.success(0)
+        val idsToApprove = targets.map { it.localId }
+        gradeDao.markGradesAsApproved(idsToApprove)
+        return try {
+            val serverIds = mutableListOf<Int>()
+            val notOnServer = targets.filter { it.serverId == null }
+            for (g in notOnServer) {
+                val res = apiService.createGrade(
+                    CreateGradeRequest(
+                        studentId = g.studentId,
+                        subjectId = g.subjectId,
+                        value = g.value,
+                        gradeDate = g.gradeDate,
+                        gradingSystemId = g.gradingSystemId,
+                        gradeType = g.gradeType,
+                        gradeCategory = g.gradeCategory,
+                        lessonNumber = g.lessonNumber
+                    )
+                )
+                if (res.isSuccessful && res.body() != null) {
+                    val sid = res.body()!!.id
+                    gradeDao.updateServerIdOnly(g.localId, sid)
+                    serverIds.add(sid)
+                }
+            }
+            for (g in targets.filter { it.serverId != null }) {
+                serverIds.add(g.serverId!!)
+            }
+            if (serverIds.isNotEmpty()) {
+                val statusRes = apiService.changeGradeStatus(ChangeGradeStatusRequest(serverIds.distinct(), "approved"))
+                if (statusRes.isSuccessful) {
+                    gradeDao.markGradesAsSynced(idsToApprove)
+                    return Result.success(targets.size)
+                }
+            }
+            Result.failure(Exception("Serverga yuborish navbatiga qo'shildi"))
+        } catch (_: Exception) {
+            Result.failure(Exception("Oflayn saqlandi: tarmoq tiklanganda yuboriladi"))
+        }
+    }
+
 
     suspend fun refreshClasses(): Result<List<ClassEntity>> {
         return try {
@@ -271,8 +335,20 @@ class JournalRepository(
                     emptyList()
                 }
 
+                fun normCat(cat: String?): String = when (cat?.uppercase()) {
+                    null, "", "REGULAR", "DAILY" -> "DAILY"
+                    else -> cat.uppercase()
+                }
+                fun buildKey(studentId: Int, lessonNum: Int, cleanDate: String, gradeType: String, gradeCat: String?): String {
+                    return if (gradeType == "MASTERY") {
+                        "${studentId}_${lessonNum}_${cleanDate}_${gradeType}_${normCat(gradeCat)}"
+                    } else {
+                        "${studentId}_${lessonNum}_${cleanDate}_${gradeType}"
+                    }
+                }
+
                 val existingMap = existingLocalGrades.associateBy {
-                    "${it.studentId}_${it.lessonNumber}_${it.gradeDate}_${it.gradeType}"
+                    buildKey(it.studentId, it.lessonNumber, it.gradeDate, it.gradeType, it.gradeCategory)
                 }
 
                 // 1. Reconcile: Purge any local SYNCED grades that were deleted on the server
@@ -288,11 +364,11 @@ class JournalRepository(
                         else -> g.gradeType
                     }
                     val lessonNum = if (g.lessonNumber != null && g.lessonNumber > 0) g.lessonNumber else 1
-                    "${g.studentId}_${lessonNum}_${cleanDate}_${resolvedType}"
+                    buildKey(g.studentId, lessonNum, cleanDate, resolvedType, g.gradeCategory)
                 }.toSet()
 
                 val staleLocalIds = existingLocalGrades.filter { local ->
-                    local.syncStatus == "SYNCED" && !remoteKeySet.contains("${local.studentId}_${local.lessonNumber}_${local.gradeDate}_${local.gradeType}")
+                    local.syncStatus == "SYNCED" && !remoteKeySet.contains(buildKey(local.studentId, local.lessonNumber, local.gradeDate, local.gradeType, local.gradeCategory))
                 }.map { it.localId }
 
                 if (staleLocalIds.isNotEmpty()) {
@@ -313,7 +389,7 @@ class JournalRepository(
                         else -> g.gradeType
                     }
                     val lessonNum = if (g.lessonNumber != null && g.lessonNumber > 0) g.lessonNumber else 1
-                    val key = "${g.studentId}_${lessonNum}_${cleanDate}_${resolvedGradeType}"
+                    val key = buildKey(g.studentId, lessonNum, cleanDate, resolvedGradeType, g.gradeCategory)
                     val existing = existingMap[key]
 
                     if (existing != null && (existing.syncStatus == "PENDING_DELETE" || existing.syncStatus == "REJECTED")) {
@@ -385,10 +461,18 @@ class JournalRepository(
         gradeDate: String,
         gradeType: String = "MASTERY",
         value: String,
-        gradeCategory: String = "DAILY"
+        gradeCategory: String = "DAILY",
+        gradingSystemId: Int? = null
     ): GradeEntity? {
         val resolvedGradeType = if (gradeType.equals("DAILY", ignoreCase = true)) "MASTERY" else gradeType
-        val existing = gradeDao.getGradeForStudent(studentId, subjectId, lessonNumber, gradeDate, resolvedGradeType)
+        val existing = if (resolvedGradeType == "MASTERY") {
+            gradeDao.getGradeForStudentByCategory(studentId, subjectId, lessonNumber, gradeDate, resolvedGradeType, gradeCategory)
+                ?: if (gradeCategory == "DAILY") {
+                    gradeDao.getGradeForStudentByCategory(studentId, subjectId, lessonNumber, gradeDate, resolvedGradeType, "REGULAR")
+                } else null
+        } else {
+            gradeDao.getGradeForStudent(studentId, subjectId, lessonNumber, gradeDate, resolvedGradeType)
+        }
 
         // If already locked / approved, it cannot be edited!
         if (existing != null && existing.status == "approved" && existing.syncStatus != "PENDING_DELETE") {
@@ -424,6 +508,11 @@ class JournalRepository(
         val numVal = value.toDoubleOrNull()
         val localId = existing?.localId ?: UUID.randomUUID().toString()
         val initialServerId = existing?.serverId
+        val resolvedGsId = if (resolvedGradeType == "MASTERY" && gradingSystemId != null && gradingSystemId > 0) {
+            gradingSystemId
+        } else {
+            existing?.gradingSystemId
+        }
 
         val entity = GradeEntity(
             localId = localId,
@@ -437,6 +526,7 @@ class JournalRepository(
             value = value,
             numericValue = numVal,
             status = "draft",
+            gradingSystemId = resolvedGsId,
             syncStatus = "PENDING_UPSERT",
             updatedAt = System.currentTimeMillis()
         )
@@ -782,6 +872,74 @@ class JournalRepository(
                 )
             )
             Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getQuarterDailyGrades(
+        classId: Int,
+        subjectId: Int,
+        startDate: String,
+        endDate: String
+    ): Result<List<GradeResponse>> {
+        return try {
+            val res = apiService.getGrades(
+                classId = classId,
+                subjectId = subjectId,
+                startDate = startDate,
+                endDate = endDate
+            )
+            if (res.isSuccessful && res.body() != null) {
+                Result.success(res.body()!!)
+            } else {
+                Result.failure(Exception("HTTP ${res.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getClassGateAttendance(classId: Int, date: String): Result<ClassGateAttendanceResponse> {
+        return try {
+            val res = apiService.getClassGateAttendance(classId, date)
+            if (res.isSuccessful && res.body() != null) {
+                Result.success(res.body()!!)
+            } else {
+                Result.failure(Exception("HTTP ${res.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchGradingSystems(): Result<List<GradingSystemItem>> {
+        return try {
+            val res = apiService.getGradingSystems()
+            if (res.isSuccessful && res.body() != null) {
+                Result.success(res.body()!!)
+            } else {
+                Result.failure(Exception("HTTP ${res.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getQuarterPresets(): Result<List<DateRangePresetDto>> {
+        return try {
+            val res = apiService.getDateRangePresets("quarter")
+            val body = res.body().orEmpty()
+            if (res.isSuccessful && body.isNotEmpty()) {
+                Result.success(body)
+            } else {
+                val allRes = apiService.getDateRangePresets(null)
+                if (allRes.isSuccessful && allRes.body() != null) {
+                    Result.success(allRes.body()!!)
+                } else {
+                    Result.success(emptyList())
+                }
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }

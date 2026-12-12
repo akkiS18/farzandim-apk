@@ -113,8 +113,10 @@ data class MealSectionDto(
 )
 
 data class DailyMenuResponse(
-    @SerializedName("menu_date") val menuDate: String,
-    @SerializedName("meals") val meals: List<MealSectionDto> = emptyList(),
+    @SerializedName("date") val date: String? = null,
+    @SerializedName("menu_date") val menuDate: String? = null,
+    @SerializedName("source") val source: String? = null,
+    @SerializedName("meals") val meals: Map<String, String?>? = null,
     @SerializedName("notes") val notes: String? = null
 )
 
@@ -132,32 +134,105 @@ data class CommentItemDto(
     @SerializedName("grade_id") val gradeId: Int? = null,
     @SerializedName("parent_id") val parentId: Int? = null,
     @SerializedName("author_id") val authorId: Int? = null,
-    @SerializedName("author_name") val authorName: String,
+    @SerializedName("author_name") val authorName: String? = null,
+    @SerializedName("author_role") val authorRole: String? = null,
+    @SerializedName("role") val role: String? = null,
     @SerializedName("content") val content: String,
-    @SerializedName("created_at") val createdAt: String,
+    @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("type") val type: String? = null, // "GRADE" or "MENU"
     @SerializedName("subject_name") val subjectName: String? = null,
-    @SerializedName("grade_value") val gradeValue: String? = null
+    @SerializedName("grade_value") val gradeValue: String? = null,
+    @SerializedName("student_name") val studentName: String? = null,
+    @SerializedName("class_name") val className: String? = null,
+    @SerializedName("menu_date") val menuDate: String? = null
+) {
+    val resolvedRole: String?
+        get() = role ?: authorRole
+
+    fun isFromParent(currentUserId: Int? = null): Boolean {
+        val r = resolvedRole?.uppercase()
+        if (r == "PARENT") return true
+        if (r == "TEACHER" || r == "ADMIN" || r == "MAIN_TEACHER" || r == "SUBJECT_TEACHER") return false
+        if (currentUserId != null && authorId != null && authorId == currentUserId) return true
+        return false
+    }
+}
+
+data class ClubScheduleItemDto(
+    @SerializedName("id") val id: Int = 0,
+    @SerializedName("day_of_week") val dayOfWeek: Int = 1,
+    @SerializedName("start_time") val startTime: String = "",
+    @SerializedName("end_time") val endTime: String = ""
+)
+
+data class ClubStudentItemDto(
+    @SerializedName("student_id") val studentId: Int = 0,
+    @SerializedName("status") val status: String = "NONE"
 )
 
 data class ClubDto(
     @SerializedName("id") val id: Int,
     @SerializedName("name") val name: String,
     @SerializedName("description") val description: String? = null,
+    @SerializedName("subject_name") val subjectName: String? = null,
     @SerializedName("teacher_name") val teacherName: String? = null,
     @SerializedName("status") val status: String? = null, // "APPROVED", "PENDING", "NONE"
-    @SerializedName("schedule_text") val scheduleText: String? = null
+    @SerializedName("schedule_text") val scheduleText: String? = null,
+    @SerializedName("schedules") val schedules: List<ClubScheduleItemDto>? = null,
+    @SerializedName("students") val students: List<ClubStudentItemDto>? = null
+)
+
+data class ClubGradeDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("club_id") val clubId: Int,
+    @SerializedName("club_name") val clubName: String? = null,
+    @SerializedName("student_id") val studentId: Int,
+    @SerializedName("student_name") val studentName: String? = null,
+    @SerializedName("class_name") val className: String? = null,
+    @SerializedName("lesson_date") val lessonDate: String = "",
+    @SerializedName("attendance") val attendance: String = "PRESENT",
+    @SerializedName("score_value") val scoreValue: String? = null,
+    @SerializedName("feedback") val feedback: String? = null
 )
 
 data class BookDto(
     @SerializedName("id") val id: Int,
     @SerializedName("title") val title: String,
-    @SerializedName("author") val author: String,
+    @SerializedName("author") val author: String? = null,
     @SerializedName("description") val description: String? = null,
     @SerializedName("cover_url") val coverUrl: String? = null,
     @SerializedName("file_url") val fileUrl: String? = null,
+    @SerializedName("download_link") val downloadLink: String? = null,
+    @SerializedName("pdf_url") val pdfUrl: String? = null,
     @SerializedName("level") val level: Int? = null,
-    @SerializedName("category_name") val categoryName: String? = null
+    @SerializedName("target_levels") val targetLevels: List<Int>? = null,
+    @SerializedName("category") val category: String? = null,
+    @SerializedName("category_name") val categoryName: String? = null,
+    @SerializedName("location") val location: String? = null,
+    @SerializedName("location_in_school") val locationInSchool: String? = null
+)
+
+data class ReadingAssignmentDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("assignment_id") val assignmentId: Int,
+    @SerializedName("assignment_title") val assignmentTitle: String,
+    @SerializedName("start_date") val startDate: String,
+    @SerializedName("end_date") val endDate: String,
+    @SerializedName("book_id") val bookId: Int,
+    @SerializedName("book_title") val bookTitle: String? = null,
+    @SerializedName("book_author") val bookAuthor: String? = null,
+    @SerializedName("book_description") val bookDescription: String? = null,
+    @SerializedName("cover_url") val coverUrl: String? = null,
+    @SerializedName("download_link") val downloadLink: String? = null,
+    @SerializedName("location_in_school") val locationInSchool: String? = null,
+    @SerializedName("category_name") val categoryName: String? = null,
+    @SerializedName("student_id") val studentId: Int,
+    @SerializedName("student_name") val studentName: String? = null,
+    @SerializedName("status") val status: String = "assigned",
+    @SerializedName("grade_value") val gradeValue: String? = null,
+    @SerializedName("numeric_value") val numericValue: Double? = null,
+    @SerializedName("teacher_feedback") val teacherFeedback: String? = null,
+    @SerializedName("graded_at") val gradedAt: String? = null
 )
 
 data class NextChargeDto(
@@ -187,4 +262,19 @@ data class AiWeeklyReportDto(
     @SerializedName("report_text") val reportText: String? = null,
     @SerializedName("summary_json") val summaryJson: Map<String, Any>? = null,
     @SerializedName("created_at") val createdAt: String? = null
+)
+
+data class ParentGateDayDto(
+    @SerializedName("date") val date: String,
+    @SerializedName("incoming_time") val incomingTime: String? = null,
+    @SerializedName("outgoing_time") val outgoingTime: String? = null,
+    @SerializedName("late_minutes") val lateMinutes: Int = 0,
+    @SerializedName("is_inside") val isInside: Boolean = false
+)
+
+data class ParentGateAttendanceResponse(
+    @SerializedName("enabled") val enabled: Boolean = false,
+    @SerializedName("mapped") val mapped: Boolean = false,
+    @SerializedName("today") val today: ParentGateDayDto? = null,
+    @SerializedName("history") val history: List<ParentGateDayDto> = emptyList()
 )

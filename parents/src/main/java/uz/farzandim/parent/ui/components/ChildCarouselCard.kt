@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uz.farzandim.parent.R
@@ -102,19 +103,33 @@ fun ChildCarousel(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            items(children) { child ->
-                val isSelected = child.id == selectedChildId
-                ChildCard(
-                    child = child,
-                    isSelected = isSelected,
-                    todayGradesCount = if (isSelected) todayGradesCount else 0,
-                    onClick = { onChildSelected(child.id) }
-                )
+        if (children.size == 1) {
+            val singleChild = children.first()
+            ChildCard(
+                child = singleChild,
+                isSelected = true,
+                todayGradesCount = todayGradesCount,
+                onClick = { onChildSelected(singleChild.id) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            )
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(children) { child ->
+                    val isSelected = child.id == selectedChildId
+                    ChildCard(
+                        child = child,
+                        isSelected = isSelected,
+                        todayGradesCount = if (isSelected) todayGradesCount else 0,
+                        onClick = { onChildSelected(child.id) },
+                        modifier = Modifier.width(288.dp)
+                    )
+                }
             }
         }
     }
@@ -125,26 +140,32 @@ private fun ChildCard(
     child: ChildEntity,
     isSelected: Boolean,
     todayGradesCount: Int,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val borderColor = if (isSelected) SkyBluePrimary else BorderLight
+    val borderColor = if (isSelected) SkyBluePrimary.copy(alpha = 0.35f) else BorderLight
     val containerColor = if (isSelected) CardBackground else CardBackgroundSecondary
+    val formattedBalance = try {
+        java.text.NumberFormat.getNumberInstance(java.util.Locale.US).apply {
+            maximumFractionDigits = 0
+        }.format(child.balance).replace(',', ' ')
+    } catch (_: Exception) {
+        "${child.balance.toLong()}"
+    }
 
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         color = containerColor,
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
-        shadowElevation = if (isSelected) 4.dp else 0.dp,
-        modifier = Modifier
-            .width(260.dp)
-            .height(130.dp)
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+        shadowElevation = if (isSelected) 2.dp else 0.dp,
+        modifier = modifier
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Top: Avatar + Name + Class Badge
             Row(
@@ -152,20 +173,19 @@ private fun ChildCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Initial Avatar
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(
                             if (isSelected)
-                                Brush.linearGradient(listOf(SkyBluePrimary, SkyBlueLight))
+                                Brush.linearGradient(listOf(SkyBlueDark, SkyBluePrimary))
                             else
-                                Brush.linearGradient(listOf(BorderMedium, BorderLight))
+                                Brush.linearGradient(listOf(BorderMedium, BorderMedium))
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    val initial = child.firstName.firstOrNull()?.toString() ?: "O"
+                    val initial = child.firstName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "O"
                     Text(
                         text = initial,
                         color = Color.White,
@@ -174,73 +194,101 @@ private fun ChildCard(
                     )
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = "${child.firstName} ${child.lastName}",
-                        fontSize = 15.sp,
+                        text = "${child.firstName} ${child.lastName}".trim(),
+                        style = Typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "O'quvchi profili",
+                        style = Typography.labelSmall,
+                        color = TextMuted,
                         maxLines = 1
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Surface(
-                        color = if (isSelected) SkyBlueContainer else CardBackground,
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = child.className ?: "Sinf",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isSelected) SkyBlueDark else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
+                }
+
+                Surface(
+                    color = if (isSelected) SkyBlueContainer else CardBackground,
+                    shape = RoundedCornerShape(10.dp),
+                    border = if (!isSelected) BorderStroke(1.dp, BorderLight) else null
+                ) {
+                    Text(
+                        text = child.className?.takeIf { it.isNotBlank() } ?: "Sinf",
+                        style = Typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isSelected) SkyBlueDark else TextSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
             }
 
-            // Bottom: Balance & Today Highlights
+            HorizontalDivider(color = BorderLight.copy(alpha = 0.8f), thickness = 0.8.dp)
+
+            // Bottom 2-Column Metric Strip
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Balance
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.AccountBalanceWallet,
-                        contentDescription = null,
-                        tint = GradeMintText,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    val formattedBalance = try {
-                        java.text.NumberFormat.getNumberInstance(java.util.Locale.US).apply {
-                            maximumFractionDigits = 0
-                        }.format(child.balance).replace(',', ' ')
-                    } catch (e: Exception) {
-                        "${child.balance.toLong()}"
-                    }
                     Text(
-                        text = "$formattedBalance so'm",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (child.balance < 0) GradeCoral else GradeMintText
+                        text = "Hisob balansi",
+                        style = Typography.labelSmall,
+                        color = TextMuted
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = if (child.balance < 0) GradeCoral else GradeMintText,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "$formattedBalance so'm",
+                            style = Typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (child.balance < 0) GradeCoral else GradeMintText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
-                // Today Highlights
-                if (todayGradesCount > 0) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "Bugungi baholar",
+                        style = Typography.labelSmall,
+                        color = TextMuted
+                    )
                     Surface(
-                        color = SunsetOrangeContainer,
+                        color = if (todayGradesCount > 0) SunsetOrangeContainer else CardBackgroundSecondary,
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "Bugun: $todayGradesCount baho",
-                            fontSize = 11.sp,
+                            text = if (todayGradesCount > 0) "$todayGradesCount ta" else "0 ta",
+                            style = Typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = SunsetOrangeDark,
+                            color = if (todayGradesCount > 0) SunsetOrangeDark else TextSecondary,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }

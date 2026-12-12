@@ -1,6 +1,5 @@
 package uz.farzandim.teacher.ui.screens.pin
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -14,11 +13,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import uz.farzandim.teacher.data.local.SessionManager
+import uz.farzandim.teacher.ui.components.EditorialButton
+import uz.farzandim.teacher.ui.components.EditorialButtonStyle
+import uz.farzandim.teacher.ui.components.EditorialSubTopBar
 import uz.farzandim.teacher.ui.components.PinDots
 import uz.farzandim.teacher.ui.components.PinKeypad
 import uz.farzandim.teacher.ui.theme.*
@@ -27,12 +31,13 @@ import uz.farzandim.teacher.util.BiometricHelper
 @Composable
 fun PinSetupScreen(
     sessionManager: SessionManager,
-    onSetupComplete: () -> Unit
+    onSetupComplete: () -> Unit,
+    onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var step by remember { mutableIntStateOf(1) } // 1: Enter first, 2: Confirm
+    var step by remember { mutableIntStateOf(1) }
     var firstPin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
@@ -43,13 +48,10 @@ fun PinSetupScreen(
 
     fun handleDigit(digit: String) {
         if (currentPin.length >= 4) return
-
         if (step == 1) {
             val newPin = firstPin + digit
             firstPin = newPin
-            if (newPin.length == 4) {
-                step = 2
-            }
+            if (newPin.length == 4) step = 2
         } else {
             val newConfirm = confirmPin + digit
             confirmPin = newConfirm
@@ -57,7 +59,7 @@ fun PinSetupScreen(
                 if (newConfirm == firstPin) {
                     coroutineScope.launch {
                         sessionManager.savePin(newConfirm)
-                        if (BiometricHelper.isBiometricAvailable(context)) {
+                        if (BiometricHelper.isBiometricAvailable(context) && onBack == null) {
                             showBiometricDialog = true
                         } else {
                             onSetupComplete()
@@ -82,96 +84,83 @@ fun PinSetupScreen(
                 errorMessage = null
             }
         } else {
-            if (confirmPin.isNotEmpty()) {
-                confirmPin = confirmPin.dropLast(1)
-            } else {
-                step = 1
-            }
+            if (confirmPin.isNotEmpty()) confirmPin = confirmPin.dropLast(1) else step = 1
         }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = AppBackground
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Header Info
+    Surface(modifier = Modifier.fillMaxSize(), color = AppBackground) {
+        Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+            if (onBack != null) {
+                EditorialSubTopBar(
+                    title = "PIN kodni o'zgartirish",
+                    onBack = onBack
+                )
+            } else {
+                Spacer(modifier = Modifier.statusBarsPadding())
+            }
+
             Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(top = 24.dp)
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = OxfordSlateLight,
-                    modifier = Modifier.size(56.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 24.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = HarvardCrimson,
-                            modifier = Modifier.size(28.dp)
+                    Box(
+                        modifier = Modifier.size(56.dp).background(OxfordSlate),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+                    }
+
+                    Text(
+                        text = if (step == 1) "PIN kod o'rnating" else "PIN kodni tasdiqlang",
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+
+                    Text(
+                        text = if (step == 1)
+                            "Ilovaga tezkor va xavfsiz kirish uchun 4 xonali shaxsiy kod kiriting"
+                        else
+                            "Tasdiqlash uchun xuddi shu kodni qayta kiriting",
+                        fontSize = 13.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    PinDots(pinLength = currentPin.length, isError = isError)
+
+                    AnimatedVisibility(visible = errorMessage != null) {
+                        Text(
+                            text = errorMessage ?: "",
+                            color = HarvardCrimson,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 8.dp)
                         )
                     }
                 }
 
-                Text(
-                    text = if (step == 1) "PIN kod o'rnating" else "PIN kodni tasdiqlang",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = OxfordSlate
+                PinKeypad(
+                    onDigitClick = { handleDigit(it) },
+                    onBackspaceClick = { handleBackspace() },
+                    showBiometric = false,
+                    modifier = Modifier.padding(bottom = 16.dp)
                 )
-
-                Text(
-                    text = if (step == 1)
-                        "Ilovaga tezkor va xavfsiz kirish uchun 4 xonali shaxsiy kod kiriting"
-                    else
-                        "Tasdiqlash uchun xuddi shu kodni qayta kiriting",
-                    fontSize = 13.sp,
-                    color = TextSecondary,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 4 Indicator Dots
-                PinDots(
-                    pinLength = currentPin.length,
-                    isError = isError
-                )
-
-                AnimatedVisibility(visible = errorMessage != null) {
-                    Text(
-                        text = errorMessage ?: "",
-                        color = RoseBadge,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
             }
-
-            // Bank-style Number Keypad
-            PinKeypad(
-                onDigitClick = { handleDigit(it) },
-                onBackspaceClick = { handleBackspace() },
-                showBiometric = false,
-                modifier = Modifier.padding(bottom = 16.dp)
-            )
         }
     }
 
-    // Biometric Opt-In Dialog
     if (showBiometricDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -180,60 +169,49 @@ fun PinSetupScreen(
                     onSetupComplete()
                 }
             },
+            shape = RoundedCornerShape(0.dp),
+            containerColor = CardBackground,
             icon = {
-                Icon(
-                    imageVector = Icons.Default.Fingerprint,
-                    contentDescription = null,
-                    tint = HarvardCrimson,
-                    modifier = Modifier.size(40.dp)
-                )
+                Icon(Icons.Default.Fingerprint, contentDescription = null, tint = HarvardCrimson, modifier = Modifier.size(36.dp))
             },
             title = {
-                Text(
-                    text = "Biometrik kirish",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = OxfordSlate
-                )
+                Text("Biometrik kirish", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, color = TextPrimary)
             },
             text = {
                 Text(
-                    text = "Keyingi safar ilovaga tezroq kirish uchun barmoq izi yoki Face ID dan foydalanishni yoqasizmi?",
+                    "Keyingi safar ilovaga tezroq kirish uchun barmoq izi yoki Face ID dan foydalanishni yoqasizmi?",
                     fontSize = 13.sp,
-                    color = TextSecondary,
-                    lineHeight = 18.sp
+                    color = TextSecondary
                 )
             },
             confirmButton = {
-                Button(
+                EditorialButton(
+                    text = "Yoqish",
+                    style = EditorialButtonStyle.CRIMSON,
+                    compact = true,
                     onClick = {
                         coroutineScope.launch {
                             sessionManager.setBiometricEnabled(true)
                             showBiometricDialog = false
                             onSetupComplete()
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = HarvardCrimson),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Ha, yoqilsin", color = Color.White, fontWeight = FontWeight.Bold)
-                }
+                    }
+                )
             },
             dismissButton = {
-                OutlinedButton(
+                EditorialButton(
+                    text = "Keyinroq",
+                    style = EditorialButtonStyle.OUTLINE,
+                    compact = true,
                     onClick = {
                         coroutineScope.launch {
                             sessionManager.setBiometricEnabled(false)
                             showBiometricDialog = false
                             onSetupComplete()
                         }
-                    },
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Keyinroq", color = TextSecondary)
-                }
-            },
-            containerColor = CardBackground
+                    }
+                )
+            }
         )
     }
 }

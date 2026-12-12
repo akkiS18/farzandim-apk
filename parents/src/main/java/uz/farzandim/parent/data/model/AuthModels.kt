@@ -27,10 +27,46 @@ data class UserDto(
     @SerializedName("last_name") val lastName: String,
     @SerializedName("role") val role: String,
     @SerializedName("school_id") val schoolId: String,
+    @SerializedName("school_name") val schoolName: String? = null,
+    @SerializedName("school_subdomain") val schoolSubdomain: String? = null,
     @SerializedName("passport") val passport: String? = null,
     @SerializedName("phone") val phone: String? = null,
     @SerializedName("password_reset_required") val passwordResetRequired: Boolean = false
 )
+
+data class VerifyParentAccessCodeRequest(
+    @SerializedName("code") val code: String
+)
+
+data class AccessCodeChildPreviewDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("full_name") val fullName: String,
+    @SerializedName("class_name") val className: String = ""
+)
+
+data class VerifyParentAccessCodeResponse(
+    @SerializedName("valid") val valid: Boolean = false,
+    @SerializedName("parent_id") val parentId: Int = 0,
+    @SerializedName("first_name") val firstName: String = "",
+    @SerializedName("last_name") val lastName: String = "",
+    @SerializedName("full_name") val fullName: String = "",
+    @SerializedName("phone") val phone: String? = null,
+    @SerializedName("passport") val passport: String? = null,
+    @SerializedName("school_id") val schoolId: String = "",
+    @SerializedName("school_name") val schoolName: String? = null,
+    @SerializedName("school_subdomain") val schoolSubdomain: String? = null,
+    @SerializedName("expires_at") val expiresAt: String? = null,
+    @SerializedName("children") val children: List<AccessCodeChildPreviewDto> = emptyList()
+)
+
+data class RedeemParentAccessCodeRequest(
+    @SerializedName("code") val code: String,
+    @SerializedName("password") val password: String,
+    @SerializedName("phone") val phone: String = ""
+)
+
+fun normalizeAccessCode(raw: String): String =
+    raw.trim().uppercase().replace(Regex("\\s+"), "")
 
 data class RefreshTokenRequest(
     @SerializedName("refresh_token") val refreshToken: String
@@ -40,3 +76,43 @@ data class RefreshTokenResponse(
     @SerializedName("token") val token: String,
     @SerializedName("refresh_token") val refreshToken: String? = null
 )
+
+data class ChangePasswordRequest(
+    @SerializedName("old_password") val oldPassword: String,
+    @SerializedName("new_password") val newPassword: String
+)
+
+data class SavedAccount(
+    @SerializedName("account_key") val accountKey: String,
+    @SerializedName("user_id") val userId: Int,
+    @SerializedName("first_name") val firstName: String,
+    @SerializedName("last_name") val lastName: String,
+    @SerializedName("role") val role: String,
+    @SerializedName("passport") val passport: String? = null,
+    @SerializedName("school_id") val schoolId: String,
+    @SerializedName("school_name") val schoolName: String? = null,
+    @SerializedName("subdomain") val subdomain: String,
+    @SerializedName("token") val token: String,
+    @SerializedName("refresh_token") val refreshToken: String? = null,
+    @SerializedName("last_seen_announcement_id") val lastSeenAnnouncementId: Int = 0
+) {
+    val fullName: String
+        get() = "$firstName $lastName".trim().ifEmpty { "Ota-ona" }
+
+    companion object {
+        fun buildKey(subdomain: String, userId: Int): String =
+            "${subdomain.trim().lowercase()}:$userId"
+
+        fun upsert(list: List<SavedAccount>, account: SavedAccount): List<SavedAccount> {
+            val idx = list.indexOfFirst { it.accountKey == account.accountKey }
+            return if (idx >= 0) {
+                list.toMutableList().apply { set(idx, account) }
+            } else {
+                list + account
+            }
+        }
+
+        fun remove(list: List<SavedAccount>, accountKey: String): List<SavedAccount> =
+            list.filterNot { it.accountKey == accountKey }
+    }
+}

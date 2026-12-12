@@ -4,16 +4,22 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,11 +34,10 @@ import uz.farzandim.parent.ui.screens.auth.LoginScreen
 import uz.farzandim.parent.ui.screens.main.MainContainerScreen
 import uz.farzandim.parent.ui.screens.pin.PinScreen
 import uz.farzandim.parent.ui.screens.pin.PinScreenMode
+import uz.farzandim.parent.ui.screens.settings.FirstLoginPasswordScreen
 import uz.farzandim.parent.ui.theme.*
 import uz.farzandim.parent.ui.viewmodel.AuthViewModel
 import uz.farzandim.parent.util.LocaleHelper
-
-private const val RELOCK_TIMEOUT_MS = 5 * 60 * 1000L
 
 class MainActivity : FragmentActivity() {
 
@@ -74,20 +79,35 @@ class MainActivity : FragmentActivity() {
                 FarzandimParentTheme {
                     val isAuthenticated by authViewModel.isAuthenticated.collectAsState()
                     val isPinSet by authViewModel.isPinSet.collectAsState()
+                    val savedAccounts by authViewModel.savedAccounts.collectAsState()
+                    val autoLockMinutes by authViewModel.autoLockMinutes.collectAsState()
+                    val passwordResetRequired by authViewModel.passwordResetRequired.collectAsState()
+                    val lastLoginPassword by authViewModel.lastLoginPassword.collectAsState()
+                    val userPassport by authViewModel.userPassport.collectAsState()
 
                     var isUnlocked by rememberSaveable { mutableStateOf(false) }
+                    var isAddingAccount by rememberSaveable { mutableStateOf(false) }
                     var backgroundedAt by rememberSaveable { mutableLongStateOf(0L) }
                     val lifecycleOwner = LocalLifecycleOwner.current
 
-                    DisposableEffect(lifecycleOwner) {
+                    LaunchedEffect(isAuthenticated) {
+                        if (isAuthenticated == false) {
+                            isAddingAccount = false
+                        }
+                    }
+
+                    DisposableEffect(lifecycleOwner, autoLockMinutes) {
                         val observer = LifecycleEventObserver { _, event ->
                             when (event) {
                                 Lifecycle.Event.ON_STOP -> {
                                     backgroundedAt = System.currentTimeMillis()
                                 }
                                 Lifecycle.Event.ON_START -> {
-                                    if (backgroundedAt > 0L && System.currentTimeMillis() - backgroundedAt > RELOCK_TIMEOUT_MS) {
-                                        isUnlocked = false
+                                    if (backgroundedAt > 0L && autoLockMinutes >= 0) {
+                                        val timeoutMs = autoLockMinutes * 60_000L
+                                        if (timeoutMs == 0L || System.currentTimeMillis() - backgroundedAt > timeoutMs) {
+                                            isUnlocked = false
+                                        }
                                     }
                                     backgroundedAt = 0L
                                 }
@@ -102,43 +122,67 @@ class MainActivity : FragmentActivity() {
 
                     when (isAuthenticated) {
                         null -> {
-                            // Neutral splash while DataStore session is reading
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(AppBackground)
-                            )
+                            SplashScreen()
                         }
                         false -> {
                             LoginScreen(
                                 viewModel = authViewModel,
-                                onLoginSuccess = {
-                                    // Handled via state
-                                }
+                                onLoginSuccess = {}
                             )
                         }
                         true -> {
+                            val activeTempPwd = lastLoginPassword
                             if (isPinSet == null) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(AppBackground)
+                                SplashScreen()
+                            } else if (passwordResetRequired && !activeTempPwd.isNullOrBlank()) {
+                                FirstLoginPasswordScreen(
+                                    authViewModel = authViewModel,
+                                    initialOldPassword = activeTempPwd,
+                                    passport = userPassport,
+                                    onSuccess = {},
+                                    onSkip = { authViewModel.skipFirstLoginPasswordChange() }
                                 )
                             } else if (!isUnlocked) {
                                 val pinMode = if (isPinSet == true) PinScreenMode.ENTER else PinScreenMode.CREATE
                                 PinScreen(
                                     viewModel = authViewModel,
                                     mode = pinMode,
+                                    showStepLabel = pinMode == PinScreenMode.CREATE,
+                                    onForgotPin = {
+                                        authViewModel.logout {
+                                            isUnlocked = false
+                                        }
+                                    },
                                     onSuccess = {
                                         isUnlocked = true
+                                    }
+                                )
+                            } else if (isAddingAccount) {
+                                LoginScreen(
+                                    viewModel = authViewModel,
+                                    onLoginSuccess = {
+                                        isAddingAccount = false
+                                    },
+                                    isAddingAccount = true,
+                                    onCancelAddAccount = {
+                                        authViewModel.cancelAddAccount {
+                                            isAddingAccount = false
+                                        }
                                     }
                                 )
                             } else {
                                 MainContainerScreen(
                                     onLogout = {
+                                        val isLastAccount = savedAccounts.size <= 1
                                         authViewModel.logout {
-                                            isUnlocked = false
+                                            if (isLastAccount) {
+                                                isUnlocked = false
+                                            }
                                         }
+                                    },
+                                    onAddAccount = {
+                                        authViewModel.resetState()
+                                        isAddingAccount = true
                                     }
                                 )
                             }
@@ -146,6 +190,85 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Maket 1.1 "Ochilish ekrani" (`A-Splash.dc.html`):
+ * #4F46E5 fon, 112dp oq yumaloq logo kartasi, "Farzandim / Ota-onalar uchun", pastda progress + versiya.
+ */
+@Composable
+private fun SplashScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(IndigoPrimary)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(30.dp),
+                color = CardBackground,
+                modifier = Modifier.size(112.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(8.dp)) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_logo),
+                        contentDescription = "Farzandim logotipi",
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Farzandim",
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    letterSpacing = (-0.25).sp
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Ota-onalar uchun",
+                    fontSize = 15.sp,
+                    color = IndigoPill
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 52.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(120.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(IndigoLight)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.45f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White)
+                )
+            }
+            Text(
+                text = "Versiya ${BuildConfig.VERSION_NAME}",
+                fontSize = 12.sp,
+                color = IndigoPill
+            )
         }
     }
 }

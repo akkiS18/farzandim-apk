@@ -4,18 +4,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExitToApp
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -24,11 +20,14 @@ import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uz.farzandim.teacher.data.local.SessionManager
+import uz.farzandim.teacher.ui.components.EditorialButton
+import uz.farzandim.teacher.ui.components.EditorialButtonStyle
 import uz.farzandim.teacher.ui.components.PinDots
 import uz.farzandim.teacher.ui.components.PinKeypad
 import uz.farzandim.teacher.ui.theme.*
 import uz.farzandim.teacher.ui.viewmodel.AuthViewModel
 import uz.farzandim.teacher.util.BiometricHelper
+import uz.farzandim.teacher.util.SecurityHelper
 
 @Composable
 fun PinLockScreen(
@@ -40,6 +39,12 @@ fun PinLockScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val userFullName by authViewModel.userFullName.collectAsState()
+    val currentSchoolName by authViewModel.currentSchoolName.collectAsState()
+
+    val initials = remember(userFullName) {
+        userFullName.split(" ").filter { it.isNotBlank() }.take(2)
+            .mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString("").ifEmpty { "O'" }
+    }
 
     var enteredPin by remember { mutableStateOf("") }
     var isError by remember { mutableStateOf(false) }
@@ -47,8 +52,8 @@ fun PinLockScreen(
     var isBiometricSupported by remember { mutableStateOf(false) }
     var isBiometricEnabled by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var forgotPinMode by remember { mutableStateOf(false) }
 
-    // Check biometric support and preferences
     LaunchedEffect(Unit) {
         val available = BiometricHelper.isBiometricAvailable(context)
         val enabled = sessionManager.isBiometricEnabled()
@@ -59,7 +64,7 @@ fun PinLockScreen(
             BiometricHelper.showBiometricPrompt(
                 activity = context,
                 onSuccess = { onUnlockSuccess() },
-                onError = { /* Keep on PIN screen */ }
+                onError = {}
             )
         }
     }
@@ -69,14 +74,14 @@ fun PinLockScreen(
             BiometricHelper.showBiometricPrompt(
                 activity = context,
                 onSuccess = { onUnlockSuccess() },
-                onError = { /* Remain on PIN */ }
+                onError = {}
             )
         }
     }
 
     fun handleDigit(digit: String) {
-        if (uz.farzandim.teacher.util.SecurityHelper.isLockedOut()) {
-            val secs = uz.farzandim.teacher.util.SecurityHelper.getRemainingLockoutSeconds()
+        if (SecurityHelper.isLockedOut()) {
+            val secs = SecurityHelper.getRemainingLockoutSeconds()
             isError = true
             errorMessage = "Juda ko'p urinish. $secs soniyadan so'ng urinib ko'ring"
             return
@@ -92,13 +97,13 @@ fun PinLockScreen(
             coroutineScope.launch {
                 val isValid = sessionManager.verifyPin(newPin)
                 if (isValid) {
-                    uz.farzandim.teacher.util.SecurityHelper.resetAttempts()
+                    SecurityHelper.resetAttempts()
                     onUnlockSuccess()
                 } else {
-                    val lockedNow = uz.farzandim.teacher.util.SecurityHelper.recordFailedAttempt()
+                    val lockedNow = SecurityHelper.recordFailedAttempt()
                     isError = true
                     errorMessage = if (lockedNow) {
-                        val secs = uz.farzandim.teacher.util.SecurityHelper.getRemainingLockoutSeconds()
+                        val secs = SecurityHelper.getRemainingLockoutSeconds()
                         "5 marta xato! $secs soniyaga bloklandi"
                     } else {
                         "PIN kod noto'g'ri. Qaytadan urinib ko'ring!"
@@ -118,71 +123,64 @@ fun PinLockScreen(
         }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = AppBackground
-    ) {
+    Surface(modifier = Modifier.fillMaxSize(), color = AppBackground) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Section: Avatar & Greeting & Pin Dots
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(top = 28.dp)
             ) {
-                // Profile Avatar Icon
-                Surface(
-                    shape = CircleShape,
-                    color = OxfordSlateLight,
-                    modifier = Modifier.size(64.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderLight)
+                Box(
+                    modifier = Modifier.size(64.dp).background(OxfordSlate),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            tint = HarvardCrimson,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
+                    Text(
+                        text = initials,
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(Modifier.height(4.dp))
 
                 Text(
-                    text = userFullName,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = OxfordSlate,
+                    text = currentSchoolName,
+                    fontSize = 12.sp,
+                    color = TextMuted,
                     textAlign = TextAlign.Center
                 )
-
                 Text(
-                    text = "Ilovaga kirish uchun PIN kodni tering",
+                    text = userFullName,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "PIN kodni kiriting",
                     fontSize = 13.sp,
                     color = TextSecondary,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
 
-                // 4 PIN Dots
-                PinDots(
-                    pinLength = enteredPin.length,
-                    isError = isError
-                )
+                PinDots(pinLength = enteredPin.length, isError = isError)
 
                 AnimatedVisibility(visible = errorMessage != null) {
                     Text(
                         text = errorMessage ?: "",
-                        color = RoseBadge,
+                        color = HarvardCrimson,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
@@ -191,11 +189,10 @@ fun PinLockScreen(
                 }
             }
 
-            // Keypad & Bottom Action
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.padding(bottom = 12.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier.padding(bottom = 10.dp)
             ) {
                 PinKeypad(
                     onDigitClick = { handleDigit(it) },
@@ -204,70 +201,81 @@ fun PinLockScreen(
                     onBiometricClick = { promptBiometric() }
                 )
 
-                // Switch user / Logout button
                 Row(
-                    modifier = Modifier
-                        .clickable { showLogoutDialog = true }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.ExitToApp,
-                        contentDescription = "Chiqish",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(16.dp)
+                    Text(
+                        text = "PIN'ni unutdim",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = HarvardCrimson,
+                        modifier = Modifier
+                            .clickable {
+                                forgotPinMode = true
+                                showLogoutDialog = true
+                            }
+                            .padding(8.dp)
                     )
                     Text(
-                        text = "Boshqa hisob bilan kirish",
-                        fontSize = 13.sp,
+                        text = "Boshqa akkaunt",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
                         color = TextSecondary,
-                        fontWeight = FontWeight.Medium
+                        modifier = Modifier
+                            .clickable {
+                                forgotPinMode = false
+                                showLogoutDialog = true
+                            }
+                            .padding(8.dp)
                     )
                 }
             }
         }
     }
 
-    // Logout Confirmation Dialog
     if (showLogoutDialog) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
+            shape = RoundedCornerShape(0.dp),
+            containerColor = CardBackground,
             title = {
                 Text(
-                    text = "Hisobdan chiqish",
+                    text = if (forgotPinMode) "PIN kodni tiklash" else "Hisobdan chiqish",
+                    fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Bold,
-                    color = OxfordSlate
+                    color = TextPrimary
                 )
             },
             text = {
                 Text(
-                    text = "Haqiqatan ham tizimdan chiqmoqchimisiz? Qayta kirish uchun telefon raqami va parolni kiritish kerak bo'ladi.",
+                    text = if (forgotPinMode)
+                        "Yangi PIN o'rnatish uchun hisobdan chiqib, telefon raqami va parol bilan qayta kiring."
+                    else
+                        "Boshqa akkauntga kirish uchun hozirgi hisobdan chiqasiz. Yuborilmagan oflayn baholar o'chib ketishi mumkin.",
                     fontSize = 13.sp,
                     color = TextSecondary
                 )
             },
             confirmButton = {
-                Button(
+                EditorialButton(
+                    text = "Chiqish",
+                    style = EditorialButtonStyle.CRIMSON,
+                    compact = true,
                     onClick = {
                         showLogoutDialog = false
                         authViewModel.logout(onLogout)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = RoseBadge),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Ha, chiqish", color = Color.White, fontWeight = FontWeight.Bold)
-                }
+                    }
+                )
             },
             dismissButton = {
-                OutlinedButton(
-                    onClick = { showLogoutDialog = false },
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Bekor qilish", color = TextSecondary)
-                }
-            },
-            containerColor = CardBackground
+                EditorialButton(
+                    text = "Bekor",
+                    style = EditorialButtonStyle.OUTLINE,
+                    compact = true,
+                    onClick = { showLogoutDialog = false }
+                )
+            }
         )
     }
 }

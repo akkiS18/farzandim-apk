@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import uz.farzandim.teacher.data.local.dao.ScheduleDao
 import uz.farzandim.teacher.data.local.entity.TodayLessonEntity
+import uz.farzandim.teacher.data.model.TeacherMonthSummaryResponse
 import uz.farzandim.teacher.data.model.TodayLessonsResponse
 import uz.farzandim.teacher.data.remote.ApiService
 
@@ -63,6 +64,19 @@ class ScheduleRepository(
             } else {
                 Result.failure(e)
             }
+        }
+    }
+
+    suspend fun getTeacherMonthSummary(year: Int, month: Int): Result<TeacherMonthSummaryResponse> {
+        return try {
+            val response = apiService.getTeacherMonthSummary(year, month)
+            if (response.isSuccessful && response.body() != null) {
+                Result.success(response.body()!!)
+            } else {
+                Result.failure(Exception(response.errorBody()?.string() ?: "Oylik kalendar ma'lumoti yuklanmadi"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 }

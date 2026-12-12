@@ -1,6 +1,8 @@
 package uz.farzandim.teacher.di
 
 import androidx.room.Room
+import com.google.gson.Gson
+import com.google.gson.GsonBuilder
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -10,8 +12,6 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import uz.farzandim.teacher.data.local.AppDatabase
 import uz.farzandim.teacher.data.local.SessionManager
-import com.google.gson.Gson
-import com.google.gson.GsonBuilder
 import uz.farzandim.teacher.data.remote.ApiService
 import uz.farzandim.teacher.data.remote.AuthInterceptor
 import uz.farzandim.teacher.data.remote.DynamicBaseUrlInterceptor
@@ -20,7 +20,9 @@ import uz.farzandim.teacher.data.remote.TokenAuthenticator
 import uz.farzandim.teacher.data.repository.AuthRepository
 import uz.farzandim.teacher.data.repository.JournalRepository
 import uz.farzandim.teacher.data.repository.ScheduleRepository
+import uz.farzandim.teacher.data.repository.TeacherPortalRepository
 import uz.farzandim.teacher.data.sync.SyncManager
+import uz.farzandim.teacher.ui.viewmodel.*
 import java.util.concurrent.TimeUnit
 
 val databaseModule = module {
@@ -100,14 +102,25 @@ val repositoryModule = module {
     single { AuthRepository(get(), get(), get(), get(), get()) }
     single { ScheduleRepository(get(), get()) }
     single { JournalRepository(get(), get(), get(), get(), get(), get()) }
+    single { TeacherPortalRepository(get()) }
     single { SyncManager(androidContext(), get(), get(), get()) }
 }
 
 val viewModelModule = module {
-    factory { uz.farzandim.teacher.ui.viewmodel.AuthViewModel(get(), get()) }
-    factory { uz.farzandim.teacher.ui.viewmodel.HomeViewModel(get(), get()) }
-    factory { uz.farzandim.teacher.ui.viewmodel.JournalViewModel(get(), get()) }
-    factory { uz.farzandim.teacher.ui.viewmodel.CommentViewModel(get(), get(), get()) }
+    factory { AuthViewModel(get(), get()) }
+    factory { HomeViewModel(get(), get(), get(), get()) }
+    factory { JournalViewModel(get(), get(), get()) }
+    factory { CommentViewModel(get(), get(), get()) }
+    factory { UnapprovedGradesViewModel(get(), get()) }
+    factory { ScheduleTabViewModel(get(), get(), get()) }
+    factory { LessonPlanViewModel(get()) }
+    factory { StudentsParentsViewModel(get(), get()) }
+    factory { FeedbackViewModel(get(), get()) }
+    factory { AnnouncementsViewModel(get(), get(), get()) }
+    factory { ClubsViewModel(get(), get()) }
+    factory { ReadingViewModel(get(), get()) }
+    factory { PhotoRosterViewModel(get(), get(), get()) }
+    factory { ReportsViewModel(get(), get(), get()) }
 }
 
 val appModules = listOf(databaseModule, networkModule, repositoryModule, viewModelModule)

@@ -8,6 +8,8 @@ data class GradeCommentItem(
     @SerializedName("author_id") val authorId: Int,
     @SerializedName("author_name") val authorName: String? = null,
     @SerializedName("content") val content: String,
+    @SerializedName("is_read") val isRead: Boolean = true,
+    @SerializedName("read_at") val readAt: String? = null,
     @SerializedName("created_at") val createdAt: String
 )
 

@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -52,7 +53,7 @@ fun PinDots(
                 label = "dotColor"
             )
             val dotSize by animateDpAsState(
-                targetValue = if (isFilled) 18.dp else 14.dp,
+                targetValue = 16.dp,
                 animationSpec = tween(durationMillis = 200),
                 label = "dotSize"
             )
@@ -66,7 +67,10 @@ fun PinDots(
                     modifier = Modifier
                         .size(dotSize)
                         .clip(CircleShape)
-                        .background(dotColor)
+                        .then(
+                            if (isFilled) Modifier.background(dotColor)
+                            else Modifier.border(2.dp, if (isError) GradeCoral else IndigoPrimary, CircleShape)
+                        )
                 )
             }
         }
@@ -84,7 +88,7 @@ fun PinKeypad(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Rows 1-3: Digits 1 to 9
@@ -115,7 +119,7 @@ fun PinKeypad(
             if (onBiometricClick != null) {
                 Box(
                     modifier = Modifier
-                        .size(68.dp)
+                        .size(64.dp)
                         .clip(CircleShape)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -131,7 +135,7 @@ fun PinKeypad(
                     )
                 }
             } else {
-                Spacer(modifier = Modifier.size(68.dp))
+                Spacer(modifier = Modifier.size(64.dp))
             }
 
             PinKey(
@@ -144,7 +148,7 @@ fun PinKeypad(
 
             Box(
                 modifier = Modifier
-                    .size(68.dp)
+                    .size(64.dp)
                     .clip(CircleShape)
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -171,15 +175,15 @@ private fun PinKey(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = CardBackgroundSecondary,
-        modifier = Modifier.size(68.dp),
-        shadowElevation = 0.5.dp
+        color = CardBackground,
+        border = androidx.compose.foundation.BorderStroke(1.dp, BorderLight),
+        modifier = Modifier.size(64.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = text,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Normal,
                 color = TextPrimary
             )
         }

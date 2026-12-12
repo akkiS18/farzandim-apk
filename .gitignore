@@ -47,3 +47,6 @@ Thumbs.db
 # Keystore files
 *.jks
 *.keystore
+
+# Release ProGuard/R8 mapping dumps (exceed GitHub 100 MB limit)
+release-mappings/

@@ -1,7 +1,7 @@
 package uz.farzandim.teacher.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -28,250 +29,150 @@ fun GradeConflictDialog(
     onAcceptRemote: () -> Unit
 ) {
     Dialog(
-        onDismissRequest = { /* Modal: require user selection to resolve conflict safely */ },
+        onDismissRequest = { /* Modal: require user selection */ },
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = Color.White,
-            shadowElevation = 10.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp)
+            shape = RoundedCornerShape(0.dp),
+            color = CardBackground,
+            border = BorderStroke(1.dp, BorderLight),
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Header Warning Icon
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFFEF3C7), // Light amber
-                    modifier = Modifier.size(52.dp)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(HarvardCrimson)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.WarningAmber,
-                            contentDescription = "Ogohlantirish",
-                            tint = Color(0xFFD97706), // Amber 600
-                            modifier = Modifier.size(30.dp)
+                            contentDescription = null,
+                            tint = AmberBadge,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = "Sinxron konflikti",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            color = AmberBadge
                         )
                     }
-                }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Text(
-                    text = "Baho Ziddiyati Aniqlandi!",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = OxfordSlate,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = "Oflayn kiritilgan baho va sinf rahbar webdan kiritgan baho o'rtasida farq mavjud.",
-                    fontSize = 13.sp,
-                    color = Color(0xFF64748B),
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Student & Context Info Box
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "O'quvchi:",
-                                fontSize = 12.sp,
-                                color = Color(0xFF64748B)
-                            )
-                            Text(
-                                text = conflict.studentName,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = OxfordSlate
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Fan va Dars:",
-                                fontSize = 12.sp,
-                                color = Color(0xFF64748B)
-                            )
-                            Text(
-                                text = "${conflict.subjectName} (${conflict.lessonNumber}-soat)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = OxfordSlate
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Sana:",
-                                fontSize = 12.sp,
-                                color = Color(0xFF64748B)
-                            )
-                            Text(
-                                text = conflict.gradeDate,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = OxfordSlate
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Comparison Cards (Local vs Remote)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Local Grade Card
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFEFF6FF), // Light blue
-                        border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF3B82F6)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "Siz qo'ygan",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFF1D4ED8)
-                            )
-                            Text(
-                                text = "(Oflayn)",
-                                fontSize = 10.sp,
-                                color = Color(0xFF3B82F6)
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = conflict.localValue,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Black,
-                                color = Color(0xFF1E40AF)
-                            )
-                        }
-                    }
-
-                    // Remote Grade Card
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFFEF2F2), // Light red
-                        border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFEF4444)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "Serverdagi",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color(0xFFB91C1C)
-                            )
-                            Text(
-                                text = "(Sinf rahbar)",
-                                fontSize = 10.sp,
-                                color = Color(0xFFDC2626)
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = conflict.remoteValue,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Black,
-                                color = Color(0xFF991B1B)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Text(
-                    text = "Qaysi bahoni qabul qilaylik?",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = OxfordSlate
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Action Buttons
-                if (isResolving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(32.dp),
-                        color = HarvardCrimson,
-                        strokeWidth = 3.dp
+                    Text(
+                        text = "Baho boshqa joyda o'zgargan",
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        textAlign = TextAlign.Center
                     )
-                } else {
-                    Button(
-                        onClick = onKeepLocal,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF2563EB) // Blue
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
+
+                    Text(
+                        text = "${conflict.studentName} · ${conflict.subjectName} · ${conflict.gradeDate}, ${conflict.lessonNumber}-soat. Siz offline bo'lganingizda bu baho serverda o'zgartirilgan.",
+                        fontSize = 13.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 18.sp
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = "O'zimning bahoyimni qoldirish",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(0.dp),
+                            color = BlueBadgeBg,
+                            border = BorderStroke(1.dp, BlueBadgeBorder),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "TELEFONDA",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                    color = BlueBadge
+                                )
+                                GradeCircleBadge(value = conflict.localValue, size = 40.dp)
+                                Text(
+                                    text = "Sizning kiritmangiz",
+                                    fontSize = 11.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(0.dp),
+                            color = RoseBadgeBg,
+                            border = BorderStroke(1.dp, RoseBadgeBorder),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "SERVERDA",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                    color = RoseBadge
+                                )
+                                GradeCircleBadge(value = conflict.remoteValue, size = 40.dp)
+                                Text(
+                                    text = "Web / Admin",
+                                    fontSize = 11.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick = onAcceptRemote,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDC2626)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                    ) {
-                        Text(
-                            text = "Serverdagini (Sinf rahbar) qabul qilish",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFDC2626)
+                    if (isResolving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            color = HarvardCrimson,
+                            strokeWidth = 2.5.dp
                         )
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            EditorialButton(
+                                text = "Telefondagini saqlash",
+                                style = EditorialButtonStyle.OXFORD,
+                                onClick = onKeepLocal,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            EditorialButton(
+                                text = "Serverdagini qabul qilish",
+                                style = EditorialButtonStyle.OUTLINE,
+                                onClick = onAcceptRemote,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }

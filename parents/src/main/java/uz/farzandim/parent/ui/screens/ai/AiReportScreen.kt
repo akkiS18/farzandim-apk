@@ -1,190 +1,153 @@
 package uz.farzandim.parent.ui.screens.ai
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import uz.farzandim.parent.R
 import uz.farzandim.parent.ui.theme.*
 import uz.farzandim.parent.ui.viewmodel.ParentViewModel
 
+/**
+ * Maket `S-AiMuqova.dc.html`, `S-AiBolim.dc.html`, `S-AiYoq.dc.html`.
+ */
 @Composable
 fun AiReportScreen(
     viewModel: ParentViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val aiReport by viewModel.aiReport.collectAsState()
-    val isAiReportLoading by viewModel.isAiReportLoading.collectAsState()
     val selectedChild by viewModel.selectedChild.collectAsState()
-    val selectedChildId by viewModel.selectedChildId.collectAsState()
+    val aiReport by viewModel.aiReport.collectAsState()
+    val isLoading by viewModel.isAiReportLoading.collectAsState()
+    val grades by viewModel.grades.collectAsState()
 
-    LaunchedEffect(selectedChildId) {
-        if (selectedChildId != null) {
-            viewModel.fetchAiReport(selectedChildId)
-        }
+    LaunchedEffect(selectedChild?.id) {
+        selectedChild?.id?.let { viewModel.fetchAiReport(it) }
     }
 
-    val report = aiReport
-    val hasRealReport = report != null && !report.reportText.isNullOrBlank()
+    val masteryNums = remember(grades) {
+        grades.filter { it.gradeType == "MASTERY" || it.gradeType == "DAILY" }
+            .mapNotNull { it.numericValue ?: it.value.toDoubleOrNull() }
+            .filter { it in 1.0..5.0 }
+    }
+    val overallAvg = remember(masteryNums) {
+        if (masteryNums.isEmpty()) null else masteryNums.average()
+    }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(AppBackground)
-    ) {
-        // Header (the story slider has its own full-screen chrome)
-        if (!hasRealReport) Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = TextPrimary
-                )
+    val activeReport = aiReport
+    when {
+        isLoading && activeReport == null -> {
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(AppBackground)
+            ) {
+                AiTopHeader(onBack = onBack)
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = IndigoPrimary)
+                }
             }
-            Text(
-                text = stringResource(id = R.string.service_ai_report),
-                style = Typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                modifier = Modifier.padding(start = 8.dp)
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            if (isAiReportLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = SkyBluePrimary
-                )
-            } else {
-                IconButton(onClick = { viewModel.fetchAiReport() }) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Refresh",
-                        tint = TextSecondary
+        }
+
+        activeReport == null || (activeReport.reportText.isNullOrBlank() && activeReport.summaryJson.isNullOrEmpty()) -> {
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(AppBackground)
+            ) {
+                AiTopHeader(onBack = onBack)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 72.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .clip(CircleShape)
+                            .background(IndigoContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = IndigoPrimary,
+                            modifier = Modifier.size(44.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Hisobot hali tayyor emas",
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "AI haftalik xulosasi maktab tizimi tomonidan haftaning oxirida shakllantiriladi.",
+                        fontSize = 14.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
         }
 
-        if (isAiReportLoading && report == null) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    CircularProgressIndicator(color = SkyBluePrimary)
-                    Text(
-                        text = "Hisobot yuklanmoqda...",
-                        style = Typography.bodyMedium,
-                        color = TextSecondary
-                    )
-                }
-            }
-        } else if (!hasRealReport) {
-            // Honest empty state when no report has been generated on backend
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = CardBackground,
-                    border = BorderStroke(1.dp, CardBorder),
-                    shadowElevation = 1.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = SkyBlueContainer,
-                            modifier = Modifier.size(64.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = SkyBluePrimary,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = "Haftalik AI hisoboti mavjud emas",
-                            style = Typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary,
-                            textAlign = TextAlign.Center
-                        )
-
-                        val childName = selectedChild?.firstName ?: "Farzandingiz"
-                        Text(
-                            text = "$childName uchun ushbu davrda sun'iy intellekt haftalik tahlili hali shakllantirilmagan. Maktab ma'muriyati yoki tizim hisobot generatsiya qilgach, natijalar shu yerda avtomatik ko'rinadi.",
-                            style = Typography.bodyMedium,
-                            color = TextSecondary,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 22.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        OutlinedButton(
-                            onClick = { viewModel.fetchAiReport() },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, SkyBluePrimary)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = null,
-                                tint = SkyBluePrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Qayta tekshirish",
-                                color = SkyBluePrimary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            // Genuine report: vertical "story" slider (same experience as the web)
+        else -> {
+            val fullChildName = listOfNotNull(selectedChild?.firstName, selectedChild?.lastName)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+                .ifBlank { selectedChild?.firstName ?: "O'quvchi" }
             AiStoryPager(
-                report = report!!,
-                childName = selectedChild?.firstName.orEmpty(),
-                onClose = onBack
+                report = activeReport,
+                childFirstName = fullChildName,
+                overallAvg = overallAvg,
+                gradeCount = masteryNums.size,
+                onClose = onBack,
+                modifier = modifier
             )
+        }
+    }
+}
+
+@Composable
+private fun AiTopHeader(onBack: () -> Unit) {
+    Surface(color = CardBackground, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Orqaga", tint = Color(0xFF374151))
+                }
+                Text(
+                    text = "AI hisobot",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            HorizontalDivider(color = BorderLight)
         }
     }
 }

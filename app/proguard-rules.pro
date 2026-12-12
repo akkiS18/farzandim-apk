@@ -2,6 +2,10 @@
 # By default, the flags in this file are appended to flags specified
 # in C:\Users\Acer\AppData\Local\Android\Sdk/tools/proguard/proguard-android.txt
 
+# --- Crash hisobotlari uchun qator raqamlarini saqlash (retrace + mapping.txt) ---
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
 # --- Retrofit 2 & OkHttp ---
 -keepattributes Signature, InnerClasses, EnclosingMethod
 -keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
@@ -21,6 +25,8 @@
 }
 -keep class uz.farzandim.teacher.data.model.** { *; }
 -keep class uz.farzandim.teacher.data.local.entity.** { *; }
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
 
 # --- Room Database ---
 -keep class androidx.room.RoomDatabase
@@ -59,4 +65,6 @@
 -keep interface me.leolin.shortcutbadger.** { *; }
 -dontwarn me.leolin.shortcutbadger.**
 
-
+# --- Google Play In-App Updates ---
+-dontwarn com.google.android.play.core.**
+-keep class com.google.android.play.core.** { *; }

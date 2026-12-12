@@ -7,12 +7,18 @@ import kotlinx.coroutines.launch
 import uz.farzandim.teacher.data.local.SessionManager
 import uz.farzandim.teacher.data.local.entity.SchoolEntity
 import uz.farzandim.teacher.data.repository.AuthRepository
+import uz.farzandim.teacher.data.repository.LoginFailedException
 
 sealed class AuthUiState {
     object Idle : AuthUiState()
     object Loading : AuthUiState()
     object Authenticated : AuthUiState()
-    data class Error(val message: String) : AuthUiState()
+    data class Error(
+        val message: String,
+        val remainingAttempts: Int? = null,
+        val lockedUntilSeconds: Int? = null,
+        val errorCode: String? = null
+    ) : AuthUiState()
 }
 
 class AuthViewModel(
@@ -29,6 +35,27 @@ class AuthViewModel(
     val userFullName: StateFlow<String> = authRepository.userFullNameFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "O'qituvchi")
 
+    val userFirstName: StateFlow<String> = authRepository.userFirstNameFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "O'qituvchi")
+
+    val userLastName: StateFlow<String> = sessionManager.userLastNameFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    val userId: StateFlow<Int> = authRepository.userIdFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val userRole: StateFlow<String> = authRepository.userRoleFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "SUBJECT_TEACHER")
+
+    val userPhone: StateFlow<String?> = authRepository.userPhoneFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val passwordResetRequired: StateFlow<Boolean> = authRepository.passwordResetRequiredFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val recentSchoolIds: StateFlow<List<String>> = authRepository.recentSchoolIdsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val subdomain: StateFlow<String> = authRepository.subdomainFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "test_school")
 
@@ -38,15 +65,9 @@ class AuthViewModel(
         subdomain
     ) { selSchool, savedName, sub ->
         when {
-            !selSchool?.name.isNullOrBlank() && selSchool!!.name != "Farzandim" && selSchool.name != "Maktab" -> {
-                selSchool.name
-            }
-            !savedName.isNullOrBlank() && savedName != "Farzandim" && savedName != "Maktab" -> {
-                savedName
-            }
-            else -> {
-                SessionManager.formatSubdomainToSchoolName(sub)
-            }
+            !selSchool?.name.isNullOrBlank() && selSchool!!.name != "Farzandim" && selSchool.name != "Maktab" -> selSchool.name
+            !savedName.isNullOrBlank() && savedName != "Farzandim" && savedName != "Maktab" -> savedName
+            else -> SessionManager.formatSubdomainToSchoolName(sub)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SessionManager.formatSubdomainToSchoolName(SessionManager.DEFAULT_SUBDOMAIN))
 
@@ -59,13 +80,21 @@ class AuthViewModel(
     private val _isLoadingSchools = MutableStateFlow(false)
     val isLoadingSchools: StateFlow<Boolean> = _isLoadingSchools.asStateFlow()
 
+    // Kept in memory only so ForcePasswordChangeScreen can submit old_password without persisting plaintext
+    private val _pendingTempPassword = MutableStateFlow<String?>(null)
+    val pendingTempPassword: StateFlow<String?> = _pendingTempPassword.asStateFlow()
+
+    private val _passwordChangeState = MutableStateFlow<Result<Unit>?>(null)
+    val passwordChangeState: StateFlow<Result<Unit>?> = _passwordChangeState.asStateFlow()
+
+    private val _isChangingPassword = MutableStateFlow(false)
+    val isChangingPassword: StateFlow<Boolean> = _isChangingPassword.asStateFlow()
+
     fun loadSchools() {
         viewModelScope.launch {
             _isLoadingSchools.value = true
             val result = authRepository.fetchSchools()
-            result.onSuccess { list ->
-                _availableSchools.value = list
-            }
+            result.onSuccess { list -> _availableSchools.value = list }
             _isLoadingSchools.value = false
         }
     }
@@ -128,18 +157,55 @@ class AuthViewModel(
             _uiState.value = AuthUiState.Loading
             val result = authRepository.login(cleanPhone, password)
             result.fold(
-                onSuccess = {
+                onSuccess = { resetReq ->
+                    _pendingTempPassword.value = if (resetReq) password else null
                     _uiState.value = AuthUiState.Authenticated
                 },
                 onFailure = { error ->
-                    _uiState.value = AuthUiState.Error(error.message ?: "Tizimga kirishda xatolik yuz berdi")
+                    val lf = error as? LoginFailedException
+                    _uiState.value = AuthUiState.Error(
+                        message = error.message ?: "Tizimga kirishda xatolik yuz berdi",
+                        remainingAttempts = lf?.remainingAttempts,
+                        lockedUntilSeconds = lf?.lockedUntilSeconds,
+                        errorCode = lf?.errorCode
+                    )
                 }
             )
         }
     }
 
+    fun changePassword(oldPassword: String, newPassword: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _isChangingPassword.value = true
+            val res = authRepository.changePassword(oldPassword, newPassword)
+            _isChangingPassword.value = false
+            _passwordChangeState.value = res
+            if (res.isSuccess) {
+                _pendingTempPassword.value = null
+                onSuccess()
+            }
+        }
+    }
+
+    fun clearPasswordChangeState() {
+        _passwordChangeState.value = null
+    }
+
+    fun updateProfile(firstName: String, lastName: String, phone: String?, onResult: (Result<Unit>) -> Unit) {
+        val id = userId.value
+        if (id <= 0) {
+            onResult(Result.failure(Exception("Foydalanuvchi ID topilmadi")))
+            return
+        }
+        viewModelScope.launch {
+            val res = authRepository.updateProfile(id, firstName, lastName, phone)
+            onResult(res)
+        }
+    }
+
     fun logout(onLoggedOut: () -> Unit) {
         viewModelScope.launch {
+            _pendingTempPassword.value = null
             try {
                 authRepository.logout()
             } catch (e: Exception) {

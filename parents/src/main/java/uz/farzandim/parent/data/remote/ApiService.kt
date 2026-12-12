@@ -22,6 +22,12 @@ interface ApiService {
         @Body request: RefreshTokenRequest
     ): Response<RefreshTokenResponse>
 
+    // 3b. Change Password
+    @POST("api/schools/change-password")
+    suspend fun changePassword(
+        @Body request: ChangePasswordRequest
+    ): Response<Map<String, Any>>
+
     // 4. Ping Tenant
     @GET("api/schools/ping")
     suspend fun ping(): Response<Map<String, Any>>
@@ -74,6 +80,12 @@ interface ApiService {
     ): Response<DailyMenuResponse>
 
     // 13. Menu Comments
+    @GET("api/schools/menu/comments")
+    suspend fun getMenuComments(
+        @Query("menu_date") menuDate: String,
+        @Query("parent_id") parentId: Int
+    ): Response<List<CommentItemDto>>
+
     @POST("api/schools/menu/comments")
     suspend fun createMenuComment(
         @Body request: CreateMenuCommentRequest
@@ -113,11 +125,17 @@ interface ApiService {
         @Body body: Map<String, Int>
     ): Response<Map<String, Any>>
 
-    // 17. Books
+    @GET("api/schools/student/club-grades")
+    suspend fun getClubGrades(): Response<List<ClubGradeDto>>
+
+    // 17. Books & Reading Assignments
     @GET("api/schools/books")
     suspend fun getBooks(
         @Query("level") level: Int? = null
     ): Response<List<BookDto>>
+
+    @GET("api/schools/student/reading-assignments")
+    suspend fun getReadingAssignments(): Response<List<ReadingAssignmentDto>>
 
     // 18. Balance & Next Charge
     @GET("api/schools/students/{id}/next-charge")
@@ -148,4 +166,21 @@ interface ApiService {
         @Path("id") parentId: Int,
         @Body body: Map<String, String>
     ): Response<Map<String, Any>>
+
+    // 21. Parent Access Code Login & Qorovul Gate Attendance
+    @POST("api/schools/parent-access/verify")
+    suspend fun verifyParentAccessCode(
+        @Body request: VerifyParentAccessCodeRequest
+    ): Response<VerifyParentAccessCodeResponse>
+
+    @POST("api/schools/parent-access/redeem")
+    suspend fun redeemParentAccessCode(
+        @Body request: RedeemParentAccessCodeRequest
+    ): Response<LoginResponse>
+
+    @GET("api/schools/parent/gate-attendance")
+    suspend fun getParentGateAttendance(
+        @Query("student_id") studentId: Int,
+        @Query("days") days: Int = 14
+    ): Response<ParentGateAttendanceResponse>
 }

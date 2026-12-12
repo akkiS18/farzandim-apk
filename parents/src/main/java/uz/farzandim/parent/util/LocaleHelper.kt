@@ -47,7 +47,11 @@ object LocaleHelper {
         resources.updateConfiguration(configuration, resources.displayMetrics)
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-            context.createConfigurationContext(configuration)
+            val configContext = context.createConfigurationContext(configuration)
+            object : android.content.ContextWrapper(context) {
+                override fun getResources(): android.content.res.Resources = configContext.resources
+                override fun getAssets(): android.content.res.AssetManager = configContext.assets
+            }
         } else {
             context
         }

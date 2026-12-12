@@ -3,10 +3,10 @@ package uz.farzandim.teacher.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,12 +47,12 @@ fun PinDots(
                     isFilled -> HarvardCrimson
                     else -> BorderMedium
                 },
-                animationSpec = tween(durationMillis = 200),
+                animationSpec = tween(durationMillis = 180),
                 label = "dotColor"
             )
             val dotSize by animateDpAsState(
-                targetValue = if (isFilled) 18.dp else 14.dp,
-                animationSpec = tween(durationMillis = 200),
+                targetValue = if (isFilled) 16.dp else 13.dp,
+                animationSpec = tween(durationMillis = 180),
                 label = "dotSize"
             )
 
@@ -62,11 +61,7 @@ fun PinDots(
                     .size(dotSize)
                     .clip(CircleShape)
                     .background(if (isFilled || isError) dotColor else Color.Transparent)
-                    .border(
-                        width = 2.dp,
-                        color = dotColor,
-                        shape = CircleShape
-                    )
+                    .border(width = 2.dp, color = dotColor, shape = CircleShape)
             )
         }
     }
@@ -84,7 +79,7 @@ fun PinKeypad(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         val rows = listOf(
@@ -96,7 +91,7 @@ fun PinKeypad(
         rows.forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
             ) {
                 row.forEach { digit ->
                     PinKeyButton(
@@ -110,36 +105,36 @@ fun PinKeypad(
             }
         }
 
-        // Bottom Row: Biometric / Empty, 0, Backspace
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left action: Biometric or empty box
             if (showBiometric) {
-                Box(
+                Surface(
+                    shape = RoundedCornerShape(0.dp),
+                    color = CardBackground,
+                    border = BorderStroke(1.dp, BorderLight),
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
+                        .size(width = 88.dp, height = 58.dp)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onBiometricClick()
-                        },
-                    contentAlignment = Alignment.Center
+                        }
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Fingerprint,
-                        contentDescription = "Biometriya",
-                        tint = HarvardCrimson,
-                        modifier = Modifier.size(34.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Fingerprint,
+                            contentDescription = "Biometriya",
+                            tint = HarvardCrimson,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
                 }
             } else {
-                Spacer(modifier = Modifier.size(72.dp))
+                Spacer(modifier = Modifier.size(width = 88.dp, height = 58.dp))
             }
 
-            // Digit 0
             PinKeyButton(
                 text = "0",
                 onClick = {
@@ -148,23 +143,25 @@ fun PinKeypad(
                 }
             )
 
-            // Right action: Backspace
-            Box(
+            Surface(
+                shape = RoundedCornerShape(0.dp),
+                color = CardBackground,
+                border = BorderStroke(1.dp, BorderLight),
                 modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
+                    .size(width = 88.dp, height = 58.dp)
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onBackspaceClick()
-                    },
-                contentAlignment = Alignment.Center
+                    }
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Backspace,
-                    contentDescription = "O'chirish",
-                    tint = OxfordSlate,
-                    modifier = Modifier.size(26.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                        contentDescription = "O'chirish",
+                        tint = OxfordSlate,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
     }
@@ -176,21 +173,20 @@ private fun PinKeyButton(
     onClick: () -> Unit
 ) {
     Surface(
-        shape = CircleShape,
+        shape = RoundedCornerShape(0.dp),
         color = CardBackground,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderLight),
-        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, BorderLight),
+        shadowElevation = 0.dp,
         modifier = Modifier
-            .size(72.dp)
-            .clip(CircleShape)
+            .size(width = 88.dp, height = 58.dp)
             .clickable(onClick = onClick)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = text,
-                fontSize = 24.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                color = OxfordSlate
+                color = TextPrimary
             )
         }
     }

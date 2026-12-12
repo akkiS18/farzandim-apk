@@ -54,7 +54,7 @@ fun FarzandimParentTheme(
         SideEffect {
             val window = (view.context as Activity).window
             window.statusBarColor = AppBackground.toArgb()
-            window.navigationBarColor = AppBackground.toArgb()
+            window.navigationBarColor = CardBackground.toArgb()
             val insetsController = WindowCompat.getInsetsController(window, view)
             insetsController.isAppearanceLightStatusBars = true
             insetsController.isAppearanceLightNavigationBars = true

@@ -1,5 +1,7 @@
 package uz.farzandim.parent.ui.screens.ai
 
+import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -18,9 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,43 +29,100 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import uz.farzandim.parent.data.model.AiWeeklyReportDto
+import java.util.Locale
 
-/** One parsed section of the AI weekly report (maps to one story slide). */
 private data class StorySection(val title: String, val lines: List<String>)
+private data class SlideTheme(val colors: List<Color>, val tag: String)
 
 private val EmojiRegex = Regex("[\\u2600-\\u27BF]|[\\uD83C-\\uD83E][\\uDC00-\\uDFFF]")
 private val LegacySplit = Regex("(?=\\*\\*(?:Haftalik|O'sish|Fanlar|Ota-onaga)[^*]+\\*\\*)")
+private val SectionMarkerRegex = Regex("---SECTION:\\s*")
+
+private val SlideThemes = listOf(
+    SlideTheme(listOf(Color(0xFF0F172A), Color(0xFF1E1B4B), Color(0xFF311042)), "HAFTALIK HISOBOT"),
+    SlideTheme(listOf(Color(0xFF064E3B), Color(0xFF047857), Color(0xFF065F46)), "01 / HAFTALIK XULOSA"),
+    SlideTheme(listOf(Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF1E40AF)), "02 / DINAMIKA TAHLILI"),
+    SlideTheme(listOf(Color(0xFF4C1D95), Color(0xFF6D28D9), Color(0xFF5B21B6)), "03 / FANLAR VA KITOBXONLIK"),
+    SlideTheme(listOf(Color(0xFF7C2D12), Color(0xFFC2410C), Color(0xFF9A3412)), "04 / OTA-ONAGA TAVSIYALAR")
+)
+
+private fun formatSectionTitle(rawTitle: String): String {
+    val clean = rawTitle
+        .replace("---", "")
+        .replace("**", "")
+        .replace(Regex("^#+\\s*"), "")
+        .replace(Regex("^[0-9]+\\.\\s*"), "")
+        .trim()
+    if (clean.isBlank()) return "Tahlil"
+    val letters = clean.filter { it.isLetter() }
+    val isAllCaps = letters.isNotEmpty() && letters.all { it.isUpperCase() }
+    return if (isAllCaps) {
+        clean.lowercase(Locale.getDefault())
+            .replaceFirstChar { it.titlecase(Locale.getDefault()) }
+    } else {
+        clean
+    }
+}
 
 private fun parseSections(raw: String): List<StorySection> {
-    val text = raw.replace(EmojiRegex, "")
+    val text = raw.replace(EmojiRegex, "").trim()
     if (text.isBlank()) return emptyList()
 
-    val blocks: List<String> =
-        if (text.contains("---SECTION:")) {
-            text.split(Regex("---SECTION:\\s*")).filter { it.isNotBlank() }
-        } else {
-            text.split(LegacySplit).filter { it.isNotBlank() }
+    if (text.contains("---SECTION:")) {
+        val rawParts = text.split(SectionMarkerRegex)
+        val result = mutableListOf<StorySection>()
+
+        val introText = rawParts.firstOrNull()?.trim().orEmpty()
+        if (introText.isNotEmpty()) {
+            val introLines = introText.lines()
+                .map { it.replace("**", "").trim() }
+                .filter { it.isNotEmpty() }
+            if (introLines.isNotEmpty()) {
+                result.add(StorySection("Haftalik kirish", introLines))
+            }
         }
 
-    val sections = blocks.mapIndexedNotNull { idx, block ->
+        rawParts.drop(1).forEachIndexed { idx, part ->
+            val lines = part.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            if (lines.isNotEmpty()) {
+                val firstLine = lines.first()
+                // Support both "---SECTION: TITLE---\nBody" and "---SECTION: TITLE--- Body"
+                val dashEnd = firstLine.indexOf("---")
+                val title: String
+                val bodyLines = mutableListOf<String>()
+                if (dashEnd >= 0) {
+                    title = formatSectionTitle(firstLine.substring(0, dashEnd))
+                        .ifBlank { "Bo'lim ${idx + 1}" }
+                    val inlineRemainder = firstLine.substring(dashEnd + 3).replace("**", "").trim()
+                    if (inlineRemainder.isNotEmpty()) bodyLines.add(inlineRemainder)
+                } else {
+                    title = formatSectionTitle(firstLine).ifBlank { "Bo'lim ${idx + 1}" }
+                }
+                lines.drop(1).forEach { l ->
+                    val cleanLine = l.replace("**", "").trim()
+                    if (cleanLine.isNotEmpty()) bodyLines.add(cleanLine)
+                }
+                result.add(StorySection(title, bodyLines))
+            }
+        }
+        if (result.isNotEmpty()) return result
+    }
+
+    val blocks = text.split(LegacySplit).filter { it.isNotBlank() }
+    val legacySections = blocks.mapIndexedNotNull { idx, block ->
         val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.isEmpty()) return@mapIndexedNotNull null
-        val title = lines.first()
-            .replace("---", "")
-            .replace("**", "")
-            .replace(Regex("^#+\\s*"), "")
-            .replace(Regex("^[0-9]\\.\\s*"), "")
-            .trim()
-            .ifBlank { "Bo'lim ${idx + 1}" }
-        StorySection(title, lines.drop(1).map { it.replace("**", "").trim() })
+        val title = formatSectionTitle(lines.first()).ifBlank { "Bo'lim ${idx + 1}" }
+        StorySection(title, lines.drop(1).map { it.replace("**", "").trim() }.filter { it.isNotEmpty() })
     }
-    return sections.ifEmpty {
+    return legacySections.ifEmpty {
         listOf(
             StorySection(
                 "Haftalik xulosa",
@@ -74,109 +132,168 @@ private fun parseSections(raw: String): List<StorySection> {
     }
 }
 
-private data class SlideTheme(val colors: List<Color>, val tag: String)
-
-private val SlideThemes = listOf(
-    SlideTheme(listOf(Color(0xFF0F172A), Color(0xFF0C4A6E), Color(0xFF075985)), "HAFTALIK HISOBOT"),
-    SlideTheme(listOf(Color(0xFF064E3B), Color(0xFF047857), Color(0xFF065F46)), "01 / HAFTALIK XULOSA"),
-    SlideTheme(listOf(Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF1E40AF)), "02 / DINAMIKA TAHLILI"),
-    SlideTheme(listOf(Color(0xFF4C1D95), Color(0xFF6D28D9), Color(0xFF5B21B6)), "03 / FANLAR VA KITOBXONLIK"),
-    SlideTheme(listOf(Color(0xFF7C2D12), Color(0xFFC2410C), Color(0xFF9A3412)), "04 / OTA-ONAGA TAVSIYALAR")
-)
-
 private fun dateOnly(s: String?): String = s?.substringBefore('T')?.take(10).orEmpty()
 
 /**
- * Full-screen vertical "story" slider for the weekly AI report, mirroring the web
- * (school-frontend AIReportSection): a cover slide with key metrics followed by one
- * slide per report section, with segmented progress bars and snap paging.
+ * Webdagi (`school-frontend` AIReportSection) uslubidagi to'liq ekranli Story Reel slayd-shou:
+ * Vertikal snap paging, gradient kartalar, glass ko'rsatkichlar va `---SECTION:---` ajratuvchi.
  */
 @Composable
 fun AiStoryPager(
     report: AiWeeklyReportDto,
-    childName: String,
+    childFirstName: String?,
+    overallAvg: Double? = null,
+    gradeCount: Int = 0,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val sections = remember(report.reportText) { parseSections(report.reportText.orEmpty()) }
     val totalSlides = 1 + sections.size
     val pagerState = rememberPagerState(pageCount = { totalSlides })
     val scope = rememberCoroutineScope()
+    val childName = childFirstName?.takeIf { it.isNotBlank() } ?: "O'quvchi"
 
-    Box(modifier = modifier.fillMaxSize().background(Color(0xFF0B0C10))) {
+    BackHandler(enabled = pagerState.currentPage > 0) {
+        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF0B0C10))
+    ) {
         VerticalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize()
         ) { page ->
-            val theme = SlideThemes[minOf(page, SlideThemes.lastIndex)]
+            val theme = SlideThemes[page.coerceAtMost(SlideThemes.lastIndex)]
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Brush.verticalGradient(theme.colors))
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
             ) {
                 if (page == 0) {
-                    CoverSlide(report, childName, theme.tag)
+                    CoverSlide(
+                        report = report,
+                        childName = childName,
+                        overallAvg = overallAvg,
+                        tag = theme.tag
+                    )
                 } else {
-                    val idx = page - 1
+                    val sectionIdx = page - 1
+                    val section = sections[sectionIdx]
+                    val sectionTag = when {
+                        sectionIdx < SlideThemes.size - 1 -> SlideThemes[sectionIdx + 1].tag
+                        else -> "%02d / %s".format(sectionIdx + 1, section.title.uppercase(Locale.getDefault()))
+                    }
                     SectionSlide(
-                        section = sections[idx],
-                        tag = theme.tag,
-                        position = idx + 1,
-                        count = sections.size,
-                        isLast = idx == sections.lastIndex,
-                        onNext = { scope.launch { pagerState.animateScrollToPage(page + 1) } },
-                        onFinish = onClose
+                        section = section,
+                        sectionIndex = sectionIdx,
+                        totalSections = sections.size,
+                        tag = sectionTag,
+                        isLast = page == totalSlides - 1,
+                        onNext = {
+                            if (page < totalSlides - 1) {
+                                scope.launch { pagerState.animateScrollToPage(page + 1) }
+                            } else {
+                                onClose()
+                            }
+                        }
                     )
                 }
             }
         }
 
-        // Segmented progress bars
-        Row(
+        // Top Story Progress Bars + Share & Close controls
+        Column(
             modifier = Modifier
-                .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .align(Alignment.TopCenter),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            repeat(totalSlides) { i ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.22f))
-                        .clickable { scope.launch { pagerState.animateScrollToPage(i) } }
-                ) {
-                    val fill = when {
-                        i == pagerState.currentPage -> 1f
-                        i < pagerState.currentPage -> 0.6f
-                        else -> 0f
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                repeat(totalSlides) { idx ->
+                    val alpha = when {
+                        idx == pagerState.currentPage -> 1f
+                        idx < pagerState.currentPage -> 0.55f
+                        else -> 0.22f
                     }
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(fill)
-                            .background(Color.White)
+                            .weight(1f)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = alpha))
+                            .clickable { scope.launch { pagerState.animateScrollToPage(idx) } }
                     )
                 }
             }
-        }
 
-        // Close button
-        Surface(
-            shape = CircleShape,
-            color = Color.Black.copy(alpha = 0.4f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 28.dp, end = 16.dp)
-                .size(40.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onClose)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Close, contentDescription = "Yopish", tint = Color.White, modifier = Modifier.size(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.38f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            val shareText = buildString {
+                                appendLine("$childName — AI haftalik hisoboti")
+                                appendLine()
+                                sections.forEach { s ->
+                                    appendLine(s.title)
+                                    s.lines.forEach { appendLine(it) }
+                                    appendLine()
+                                }
+                            }
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText.trim())
+                            }
+                            context.startActivity(Intent.createChooser(intent, "Hisobotni ulashish"))
+                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = "Ulashish",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.38f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onClose)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Yopish",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -185,16 +302,16 @@ fun AiStoryPager(
 @Composable
 private fun TagChip(text: String) {
     Surface(
-        shape = RoundedCornerShape(50),
-        color = Color.White.copy(alpha = 0.10f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
+        shape = RoundedCornerShape(999.dp),
+        color = Color.White.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
     ) {
         Text(
             text = text,
-            color = Color.White.copy(alpha = 0.9f),
+            color = Color.White.copy(alpha = 0.92f),
             fontSize = 10.sp,
             fontWeight = FontWeight.Black,
-            letterSpacing = 1.4.sp,
+            letterSpacing = 1.2.sp,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
         )
     }
@@ -204,8 +321,8 @@ private fun TagChip(text: String) {
 private fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = Color.White.copy(alpha = 0.10f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
+        color = Color.White.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
         modifier = modifier
     ) {
         Column(content = content)
@@ -213,12 +330,19 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
 }
 
 @Composable
-private fun CoverSlide(report: AiWeeklyReportDto, childName: String, tag: String) {
+private fun CoverSlide(
+    report: AiWeeklyReportDto,
+    childName: String,
+    overallAvg: Double?,
+    tag: String
+) {
     val summary = report.summaryJson
-    val avg = (summary?.get("average_grade") as? Number)?.toDouble()?.takeIf { it > 0 }
+    val avg = (summary?.get("average_grade") as? Number)?.toDouble()?.takeIf { it > 0 } ?: overallAvg
     val trend = (summary?.get("grade_trend") as? String)?.uppercase()
     val books = (summary?.get("books_read_count") as? Number)?.toInt()?.takeIf { it > 0 }
-    val name = childName.ifBlank { "O'quvchi" }
+    val initials = childName.trim().split(" ").filter { it.isNotBlank() }
+        .take(2).joinToString("") { it.first().uppercaseChar().toString() }
+        .ifBlank { "O'" }
 
     Column(
         modifier = Modifier
@@ -231,15 +355,21 @@ private fun CoverSlide(report: AiWeeklyReportDto, childName: String, tag: String
         Spacer(Modifier.height(6.dp))
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = Color.White.copy(alpha = 0.10f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+            color = Color.White.copy(alpha = 0.12f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
             modifier = Modifier.size(56.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text(name.take(2).uppercase(), color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                Text(initials, color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
             }
         }
-        Text(name, color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp, lineHeight = 36.sp)
+        Text(
+            text = childName,
+            color = Color.White,
+            fontWeight = FontWeight.Black,
+            fontSize = 30.sp,
+            lineHeight = 36.sp
+        )
 
         val period = when {
             dateOnly(report.startDate).isNotEmpty() && dateOnly(report.endDate).isNotEmpty() ->
@@ -247,23 +377,41 @@ private fun CoverSlide(report: AiWeeklyReportDto, childName: String, tag: String
             report.year != null && report.weekNumber != null -> "${report.year}-yil / ${report.weekNumber}-hafta"
             else -> "Haftalik tahlil"
         }
-        Text(period, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = period,
+            color = Color.White.copy(alpha = 0.72f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
 
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("O'RTACHA", avg?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "Mavjud emas", Color.White, Modifier.weight(1f))
             MetricCard(
-                "DINAMIKA",
-                when (trend) {
+                label = "O'RTACHA",
+                value = avg?.let { String.format(Locale.US, "%.1f", it) } ?: "Mavjud emas",
+                valueColor = Color.White,
+                modifier = Modifier.weight(1f)
+            )
+            MetricCard(
+                label = "DINAMIKA",
+                value = when (trend) {
                     "UP" -> "O'sdi"
                     "DOWN" -> "Pasaydi"
                     "STABLE" -> "Barqaror"
-                    else -> "Aniqlanmadi"
+                    else -> "Barqaror"
                 },
-                Color(0xFF6EE7B7),
-                Modifier.weight(1f)
+                valueColor = when (trend) {
+                    "DOWN" -> Color(0xFFFCA5A5)
+                    else -> Color(0xFF6EE7B7)
+                },
+                modifier = Modifier.weight(1f)
             )
-            MetricCard("KITOBLAR", books?.let { "$it ta" } ?: "Yo'q", Color(0xFFFCD34D), Modifier.weight(1f))
+            MetricCard(
+                label = "KITOBLAR",
+                value = books?.let { "$it ta" } ?: "Yo'q",
+                valueColor = Color(0xFFFCD34D),
+                modifier = Modifier.weight(1f)
+            )
         }
 
         Spacer(Modifier.weight(1f))
@@ -275,13 +423,28 @@ private fun CoverSlide(report: AiWeeklyReportDto, childName: String, tag: String
 private fun MetricCard(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
     GlassCard(modifier = modifier) {
         Column(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 6.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 68.dp)
+                .padding(horizontal = 6.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(label, color = Color.White.copy(alpha = 0.6f), fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+            Text(
+                text = label,
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.8.sp
+            )
             Spacer(Modifier.height(4.dp))
-            Text(value, color = valueColor, fontSize = 13.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+            Text(
+                text = value,
+                color = valueColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -298,20 +461,31 @@ private fun ScrollHint(modifier: Modifier = Modifier) {
         modifier = modifier.offset(y = bounce.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("PASTGA SURING", color = Color.White.copy(alpha = 0.5f), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
-        Icon(Icons.Default.KeyboardArrowDown, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp))
+        Text(
+            text = "PASTGA SURING",
+            color = Color.White.copy(alpha = 0.55f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.5.sp
+        )
+        Spacer(Modifier.height(2.dp))
+        Icon(
+            imageVector = Icons.Default.KeyboardArrowDown,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.7f),
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
 
 @Composable
 private fun SectionSlide(
     section: StorySection,
+    sectionIndex: Int,
+    totalSections: Int,
     tag: String,
-    position: Int,
-    count: Int,
     isLast: Boolean,
-    onNext: () -> Unit,
-    onFinish: () -> Unit
+    onNext: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -320,52 +494,80 @@ private fun SectionSlide(
             .padding(top = 72.dp, bottom = 20.dp)
     ) {
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             TagChip(tag)
-            Text(section.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black, lineHeight = 30.sp)
-            section.lines.forEach { line ->
-                val isBullet = line.startsWith("-") || line.startsWith("*")
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = if (isBullet) line.replace(Regex("^[-*]\\s*"), "") else line,
-                        color = Color.White.copy(alpha = 0.95f),
-                        fontSize = 14.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = if (isBullet) FontWeight.SemiBold else FontWeight.Medium,
-                        modifier = Modifier.padding(if (isBullet) 14.dp else 16.dp)
-                    )
+            Text(
+                text = section.title,
+                color = Color.White,
+                fontWeight = FontWeight.Black,
+                fontSize = 24.sp,
+                lineHeight = 30.sp
+            )
+            section.lines.forEach { rawLine ->
+                val text = rawLine.trimStart('-', '*', '•', ' ').trim()
+                if (text.isNotEmpty()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = text,
+                            color = Color.White.copy(alpha = 0.95f),
+                            fontSize = 14.5.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
                 }
             }
+            Spacer(Modifier.height(12.dp))
         }
 
-        HorizontalRule()
+        HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+        Spacer(Modifier.height(12.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("$position / $count bo'lim", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+            Text(
+                text = "${sectionIndex + 1} / $totalSections bo'lim",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
             Surface(
-                shape = RoundedCornerShape(50),
+                shape = CircleShape,
                 color = Color.White,
-                shadowElevation = 4.dp,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = if (isLast) onFinish else onNext)
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onNext)
             ) {
-                Text(
-                    text = if (isLast) "Tugatish" else "Keyingisi",
-                    color = Color(0xFF0F172A),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = if (isLast) "Tugatish" else "Keyingisi",
+                        color = Color(0xFF0F172A),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    if (!isLast) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = Color(0xFF0F172A),
+                            modifier = Modifier
+                                .size(16.dp)
+                                .alpha(0.8f)
+                        )
+                    }
+                }
             }
         }
     }
-}
-
-@Composable
-private fun HorizontalRule() {
-    Box(Modifier.fillMaxWidth().height(1.dp).alpha(0.15f).background(Color.White))
 }

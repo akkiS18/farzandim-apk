@@ -23,8 +23,8 @@ android {
         applicationId = "uz.farzandim.parent"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.1"
+        versionCode = 7
+        versionName = "1.1.0"
 
         buildConfigField("String", "BASE_URL", "\"$apiBaseUrl\"")
 
@@ -48,6 +48,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -121,6 +125,9 @@ dependencies {
 
     // Image Loading
     implementation(libs.coil.compose)
+
+    // Google Play In-App Updates
+    implementation(libs.play.app.update.ktx)
 
     // Testing & Debug
     testImplementation(libs.junit)

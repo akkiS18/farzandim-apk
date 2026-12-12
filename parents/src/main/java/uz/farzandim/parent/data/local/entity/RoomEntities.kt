@@ -112,7 +112,8 @@ data class BookEntity(
     val coverUrl: String?,
     val fileUrl: String?,
     val level: Int?,
-    val categoryName: String?
+    val categoryName: String?,
+    val location: String? = null
 )
 
 @Entity(tableName = "sync_queue")

@@ -43,7 +43,7 @@ class ParentViewModel(
         if (id != null) list.find { it.id == id } else list.firstOrNull()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    // Auto-select first child if none selected
+    // Auto-select first child if none selected, and reload cleanly on account switch
     init {
         viewModelScope.launch {
             try {
@@ -56,12 +56,46 @@ class ParentViewModel(
                 android.util.Log.e("ParentViewModel", "Error in children collect", t)
             }
         }
+        viewModelScope.launch {
+            try {
+                sessionManager.activeAccountKeyFlow
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collect { newKey ->
+                        clearInMemoryState()
+                        if (!newKey.isNullOrBlank()) {
+                            refreshInitialData()
+                        }
+                    }
+            } catch (t: Throwable) {
+                android.util.Log.e("ParentViewModel", "Error observing activeAccountKeyFlow", t)
+            }
+        }
         refreshInitialData()
         try {
             syncManager.schedulePeriodicSync()
         } catch (t: Throwable) {
             android.util.Log.e("ParentViewModel", "Failed to schedule sync", t)
         }
+    }
+
+    private fun clearInMemoryState() {
+        selectChildJob?.cancel()
+        fetchScheduleJob?.cancel()
+        chatJob?.cancel()
+        _selectedChildId.value = null
+        _networkChildren.value = emptyList()
+        _networkGrades.value = emptyList()
+        _comments.value = emptyList()
+        _activeChatMessages.value = emptyList()
+        _isChatLoading.value = false
+        _nextCharge.value = null
+        _balanceHistory.value = emptyList()
+        _dailyMenu.value = null
+        _clubGrades.value = emptyList()
+        _readingAssignments.value = emptyList()
+        _aiReport.value = null
+        _gateAttendance.value = null
     }
 
     private val _networkGrades = MutableStateFlow<List<ParentGradeEntity>>(emptyList())
@@ -140,8 +174,54 @@ class ParentViewModel(
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val currentUserId: StateFlow<Int?> = sessionManager.userIdFlow
+        .catch { emit(null) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val lastSyncTimeMs: StateFlow<Long> = sessionManager.lastSyncTimeFlow
+        .catch { emit(0L) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
+
+    val readAnnouncementIds: StateFlow<Set<Int>> = combine(
+        announcements,
+        sessionManager.lastSeenAnnouncementIdFlow.catch { emit(0) },
+        sessionManager.readAnnouncementIdsFlow.catch { emit(emptySet()) }
+    ) { list, lastSeenId, explicitReadIds ->
+        list.filter { it.id <= lastSeenId || it.id in explicitReadIds }.map { it.id }.toSet()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val unreadAnnouncementsCount: StateFlow<Int> = combine(
+        announcements,
+        readAnnouncementIds
+    ) { list, readIds ->
+        list.count { it.id !in readIds }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    fun markAnnouncementRead(announcementId: Int) {
+        viewModelScope.launch {
+            sessionManager.markAnnouncementRead(announcementId)
+        }
+    }
+
+    fun markAnnouncementsSeen() {
+        viewModelScope.launch {
+            val maxId = announcements.value.maxOfOrNull { it.id } ?: 0
+            if (maxId > 0) {
+                sessionManager.setLastSeenAnnouncementId(maxId)
+            }
+        }
+    }
+
     private val _comments = MutableStateFlow<List<CommentItemDto>>(emptyList())
     val comments: StateFlow<List<CommentItemDto>> = _comments.asStateFlow()
+
+    private val _activeChatMessages = MutableStateFlow<List<CommentItemDto>>(emptyList())
+    val activeChatMessages: StateFlow<List<CommentItemDto>> = _activeChatMessages.asStateFlow()
+
+    private val _isChatLoading = MutableStateFlow(false)
+    val isChatLoading: StateFlow<Boolean> = _isChatLoading.asStateFlow()
+
+    private var chatJob: kotlinx.coroutines.Job? = null
 
     private val _nextCharge = MutableStateFlow<NextChargeDto?>(null)
     val nextCharge: StateFlow<NextChargeDto?> = _nextCharge.asStateFlow()
@@ -152,6 +232,48 @@ class ParentViewModel(
     private val _dailyMenu = MutableStateFlow<DailyMenuResponse?>(null)
     val dailyMenu: StateFlow<DailyMenuResponse?> = _dailyMenu.asStateFlow()
 
+    private val _selectedMenuDate = MutableStateFlow(todayDateStr)
+    val selectedMenuDate: StateFlow<String> = _selectedMenuDate.asStateFlow()
+
+    private val _isMenuLoading = MutableStateFlow(false)
+    val isMenuLoading: StateFlow<Boolean> = _isMenuLoading.asStateFlow()
+
+    val menuSections: StateFlow<List<MealSectionDto>> = _selectedMenuDate
+        .flatMapLatest { date ->
+            combine(
+                repository.getMenuFlow(date).catch { emit(null) },
+                _dailyMenu
+            ) { entity, netMenu ->
+                if (entity != null && entity.menuDate == date) {
+                    repository.parseMenuSectionsJson(entity.mealsJson)
+                } else if (netMenu != null && (netMenu.menuDate ?: netMenu.date)?.take(10) == date) {
+                    repository.mapDailyMenuToSections(netMenu)
+                } else {
+                    emptyList()
+                }
+            }
+        }
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val menuNotes: StateFlow<String?> = _selectedMenuDate
+        .flatMapLatest { date ->
+            combine(
+                repository.getMenuFlow(date).catch { emit(null) },
+                _dailyMenu
+            ) { entity, netMenu ->
+                if (entity != null && entity.menuDate == date) {
+                    entity.notes
+                } else if (netMenu != null && (netMenu.menuDate ?: netMenu.date)?.take(10) == date) {
+                    netMenu.notes
+                } else {
+                    null
+                }
+            }
+        }
+        .catch { emit(null) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val clubs: StateFlow<List<ClubEntity>> = _selectedChildId
         .filterNotNull()
         .flatMapLatest { studentId ->
@@ -160,9 +282,15 @@ class ParentViewModel(
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private val _clubGrades = MutableStateFlow<List<ClubGradeDto>>(emptyList())
+    val clubGrades: StateFlow<List<ClubGradeDto>> = _clubGrades.asStateFlow()
+
     val books: StateFlow<List<BookEntity>> = repository.booksFlow
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _readingAssignments = MutableStateFlow<List<ReadingAssignmentDto>>(emptyList())
+    val readingAssignments: StateFlow<List<ReadingAssignmentDto>> = _readingAssignments.asStateFlow()
 
     private val _aiReport = MutableStateFlow<AiWeeklyReportDto?>(null)
     val aiReport: StateFlow<AiWeeklyReportDto?> = _aiReport.asStateFlow()
@@ -170,13 +298,19 @@ class ParentViewModel(
     private val _isAiReportLoading = MutableStateFlow(false)
     val isAiReportLoading: StateFlow<Boolean> = _isAiReportLoading.asStateFlow()
 
+    private val _gateAttendance = MutableStateFlow<ParentGateAttendanceResponse?>(null)
+    val gateAttendance: StateFlow<ParentGateAttendanceResponse?> = _gateAttendance.asStateFlow()
+
     fun selectChild(studentId: Int) {
         selectChildJob?.cancel()
         _selectedChildId.value = studentId
         _networkGrades.value = emptyList()
         _nextCharge.value = null
         _balanceHistory.value = emptyList()
+        _clubGrades.value = emptyList()
+        _readingAssignments.value = emptyList()
         _aiReport.value = null
+        _gateAttendance.value = null
 
         selectChildJob = viewModelScope.launch {
             try {
@@ -188,6 +322,11 @@ class ParentViewModel(
                 repository.getNextCharge(studentId).onSuccess {
                     if (_selectedChildId.value == studentId) {
                         _nextCharge.value = it
+                    }
+                }
+                repository.getParentGateAttendance(studentId).onSuccess {
+                    if (_selectedChildId.value == studentId) {
+                        _gateAttendance.value = it
                     }
                 }
                 val child = children.value.find { it.id == studentId }
@@ -238,10 +377,16 @@ class ParentViewModel(
                                 _nextCharge.value = it
                             }
                         }
+                        repository.getParentGateAttendance(activeId).onSuccess {
+                            if (_selectedChildId.value == activeId) {
+                                _gateAttendance.value = it
+                            }
+                        }
                     } else {
                         _selectedChildId.value = null
                         _networkGrades.value = emptyList()
                     }
+                    sessionManager.updateLastSyncTime()
                 }
                 repository.fetchHolidays()
                 repository.fetchAnnouncements()
@@ -273,18 +418,87 @@ class ParentViewModel(
         }
     }
 
+    fun clearActiveChat() {
+        chatJob?.cancel()
+        _activeChatMessages.value = emptyList()
+        _isChatLoading.value = false
+    }
+
+    fun loadGradeChat(gradeId: Int) {
+        chatJob?.cancel()
+        chatJob = viewModelScope.launch {
+            _isChatLoading.value = true
+            _activeChatMessages.value = _comments.value
+                .filter { it.gradeId == gradeId }
+                .sortedBy { it.createdAt ?: "" }
+            try {
+                repository.getGradeComments(gradeId).onSuccess { list ->
+                    _activeChatMessages.value = list.sortedBy { it.createdAt ?: "" }
+                }
+            } finally {
+                _isChatLoading.value = false
+            }
+        }
+    }
+
+    fun loadMenuChat(menuDate: String, parentId: Int? = null) {
+        val cleanDate = menuDate.take(10)
+        chatJob?.cancel()
+        chatJob = viewModelScope.launch {
+            _isChatLoading.value = true
+            val targetParentId = parentId?.takeIf { it > 0 } ?: sessionManager.getUserId()
+            _activeChatMessages.value = _comments.value
+                .filter {
+                    it.type == "MENU" &&
+                        (it.menuDate ?: it.createdAt ?: "").take(10) == cleanDate &&
+                        (targetParentId == null || it.parentId == null || it.parentId == targetParentId)
+                }
+                .sortedBy { it.createdAt ?: "" }
+            if (targetParentId == null || targetParentId <= 0) {
+                _isChatLoading.value = false
+                return@launch
+            }
+            try {
+                repository.getMenuComments(cleanDate, targetParentId).onSuccess { list ->
+                    _activeChatMessages.value = list.sortedBy { it.createdAt ?: "" }
+                }
+            } finally {
+                _isChatLoading.value = false
+            }
+        }
+    }
+
     fun createGradeComment(gradeId: Int, content: String, onComplete: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             val result = repository.createGradeComment(gradeId, content)
-            fetchComments()
+            if (result.isSuccess) {
+                fetchComments()
+                repository.getGradeComments(gradeId).onSuccess { list ->
+                    _activeChatMessages.value = list.sortedBy { it.createdAt ?: "" }
+                }
+            }
             onComplete(result.isSuccess)
         }
     }
 
-    fun createMenuComment(menuDate: String, content: String, onComplete: (Boolean) -> Unit = {}) {
+    fun createMenuComment(
+        menuDate: String,
+        content: String,
+        parentId: Int? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val cleanDate = menuDate.take(10)
         viewModelScope.launch {
-            val result = repository.createMenuComment(menuDate, content)
-            fetchComments()
+            val result = repository.createMenuComment(cleanDate, content)
+            if (result.isSuccess) {
+                fetchComments()
+                val targetParentId = parentId?.takeIf { it > 0 } ?: sessionManager.getUserId()
+                if (targetParentId != null && targetParentId > 0) {
+                    repository.getMenuComments(cleanDate, targetParentId).onSuccess { list ->
+                        _activeChatMessages.value = list.sortedBy { it.createdAt ?: "" }
+                    }
+                }
+            }
             onComplete(result.isSuccess)
         }
     }
@@ -299,10 +513,22 @@ class ParentViewModel(
         }
     }
 
-    fun fetchDailyMenu(dateStr: String) {
+    fun selectMenuDate(dateStr: String) {
+        val cleanDate = dateStr.take(10)
+        _selectedMenuDate.value = cleanDate
+        fetchDailyMenu(cleanDate)
+    }
+
+    fun fetchDailyMenu(dateStr: String = _selectedMenuDate.value) {
+        val cleanDate = dateStr.take(10)
         viewModelScope.launch {
-            repository.fetchMenu(dateStr).onSuccess {
-                _dailyMenu.value = it
+            _isMenuLoading.value = true
+            try {
+                repository.fetchMenu(cleanDate).onSuccess {
+                    _dailyMenu.value = it
+                }
+            } finally {
+                _isMenuLoading.value = false
             }
         }
     }
@@ -310,6 +536,17 @@ class ParentViewModel(
     fun fetchClubs(studentId: Int) {
         viewModelScope.launch {
             repository.fetchClubs(studentId)
+        }
+    }
+
+    fun fetchClubGrades(studentId: Int? = null) {
+        val targetId = studentId ?: _selectedChildId.value ?: return
+        viewModelScope.launch {
+            repository.getClubGrades(targetId).onSuccess { list ->
+                if (_selectedChildId.value == targetId) {
+                    _clubGrades.value = list.filter { it.studentId == targetId }
+                }
+            }
         }
     }
 
@@ -328,6 +565,17 @@ class ParentViewModel(
     fun fetchBooks(level: Int? = null) {
         viewModelScope.launch {
             repository.fetchBooks(level)
+        }
+    }
+
+    fun fetchReadingAssignments(studentId: Int? = null) {
+        val targetId = studentId ?: _selectedChildId.value ?: return
+        viewModelScope.launch {
+            repository.getReadingAssignments(targetId).onSuccess { list ->
+                if (_selectedChildId.value == targetId) {
+                    _readingAssignments.value = list.filter { it.studentId == targetId }
+                }
+            }
         }
     }
 

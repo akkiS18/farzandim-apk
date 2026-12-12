@@ -1,6 +1,7 @@
 package uz.farzandim.parent.data.repository
 
 import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import androidx.room.withTransaction
@@ -83,30 +84,35 @@ class ParentRepository(
     suspend fun fetchGrades(studentId: Int): Result<List<ParentGradeEntity>> {
         return try {
             val response = apiService.getGrades(studentId)
-            if (response.isSuccessful && response.body() != null) {
-                val dtoList = response.body()!!
-                val entities = dtoList.map { dto ->
-                    val cleanDate = dto.gradeDate?.split("T")?.firstOrNull()?.take(10) ?: ""
-                    ParentGradeEntity(
-                        id = dto.id,
-                        studentId = dto.studentId,
-                        subjectId = dto.subjectId,
-                        subjectName = dto.subjectName ?: "Fan",
-                        teacherName = dto.teacherName,
-                        value = dto.value ?: "",
-                        numericValue = dto.numericValue,
-                        gradeDate = cleanDate,
-                        gradeType = dto.gradeType ?: "MASTERY",
-                        gradeCategory = dto.gradeCategory ?: "DAILY",
-                        lessonNumber = dto.lessonNumber,
-                        status = dto.status,
-                        approvedByParent = dto.approvedByParent,
-                        createdAt = dto.createdAt
-                    )
-                }
+            if (response.isSuccessful) {
+                val dtoList = response.body().orEmpty()
+                // Mirror web parents panel: ignore non-lesson technical grades and scope strictly to child
+                val entities = dtoList
+                    .filter { dto -> dto.studentId == studentId && (dto.lessonNumber ?: 0) > 0 }
+                    .map { dto ->
+                        val cleanDate = dto.gradeDate?.split("T")?.firstOrNull()?.take(10) ?: ""
+                        ParentGradeEntity(
+                            id = dto.id,
+                            studentId = dto.studentId,
+                            subjectId = dto.subjectId,
+                            subjectName = dto.subjectName ?: "Fan",
+                            teacherName = dto.teacherName,
+                            value = dto.value ?: "",
+                            numericValue = dto.numericValue,
+                            gradeDate = cleanDate,
+                            gradeType = dto.gradeType ?: "MASTERY",
+                            gradeCategory = dto.gradeCategory ?: "DAILY",
+                            lessonNumber = dto.lessonNumber,
+                            status = dto.status,
+                            approvedByParent = dto.approvedByParent,
+                            createdAt = dto.createdAt
+                        )
+                    }
                 try {
-                    gradeDao.clearGradesForStudent(studentId)
-                    gradeDao.insertGrades(entities)
+                    database.withTransaction {
+                        gradeDao.clearGradesForStudent(studentId)
+                        gradeDao.insertGrades(entities)
+                    }
                 } catch (dbEx: Exception) {
                     android.util.Log.w("ParentRepository", "Failed to cache grades into Room: ${dbEx.message}")
                 }
@@ -264,9 +270,11 @@ class ParentRepository(
     suspend fun fetchAnnouncements(): Result<List<AnnouncementEntity>> {
         return try {
             val response = apiService.getAnnouncements()
-            if (response.isSuccessful && response.body() != null) {
-                val dtoList = response.body()!!
+            if (response.isSuccessful) {
+                val dtoList = response.body().orEmpty()
                 val entities = dtoList.map { dto ->
+                    val resolvedVotedOptionId = dto.userVotedOptionId
+                        ?: dto.pollOptions?.firstOrNull { it.userVoted == true }?.id
                     AnnouncementEntity(
                         id = dto.id,
                         title = dto.title ?: "E'lon",
@@ -275,12 +283,15 @@ class ParentRepository(
                         createdAt = dto.createdAt,
                         isPoll = dto.isPoll,
                         pollOptionsJson = if (dto.pollOptions != null) gson.toJson(dto.pollOptions) else null,
-                        userVotedOptionId = dto.userVotedOptionId,
+                        userVotedOptionId = resolvedVotedOptionId,
                         imageUrlsJson = if (!dto.imageUrls.isNullOrEmpty()) gson.toJson(dto.imageUrls) else null
                     )
                 }
                 try {
-                    announcementDao.insertAnnouncements(entities)
+                    database.withTransaction {
+                        announcementDao.clearAnnouncements()
+                        announcementDao.insertAnnouncements(entities)
+                    }
                 } catch (dbEx: Exception) {
                     android.util.Log.w("ParentRepository", "Failed to cache announcements into Room: ${dbEx.message}")
                 }
@@ -319,16 +330,60 @@ class ParentRepository(
     // 8. Dining Menu
     fun getMenuFlow(dateStr: String): Flow<MenuEntity?> = menuDao.getMenuForDate(dateStr)
 
+    fun mapDailyMenuToSections(data: DailyMenuResponse?): List<MealSectionDto> =
+        Companion.mapDailyMenuToSections(data)
+
+    fun parseMenuSectionsJson(mealsJson: String?): List<MealSectionDto> =
+        Companion.parseMenuSectionsJson(mealsJson, gson)
+
+    companion object {
+        private val staticGson = Gson()
+
+        fun mapDailyMenuToSections(data: DailyMenuResponse?): List<MealSectionDto> {
+            val mealsMap = data?.meals ?: return emptyList()
+            val knownOrder = listOf("breakfast", "lunch", "snack", "afternoon_snack", "dinner")
+            val orderedKeys = knownOrder + mealsMap.keys.filter { it.lowercase() !in knownOrder }
+            return orderedKeys.distinct().mapNotNull { key ->
+                val rawDesc = mealsMap[key]?.trim()
+                if (rawDesc.isNullOrEmpty()) return@mapNotNull null
+                val lower = key.lowercase()
+                val label = when {
+                    lower.contains("breakfast") -> "Nonushta"
+                    lower.contains("lunch") -> "Tushlik"
+                    lower.contains("snack") || lower.contains("afternoon") -> "Ikkinchi tushlik"
+                    lower.contains("dinner") -> "Kechki ovqat / Meva"
+                    else -> key.replaceFirstChar { it.uppercaseChar() }
+                }
+                val dishes = rawDesc.lines()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .map { MenuDishDto(name = it) }
+                if (dishes.isEmpty()) null else MealSectionDto(intervalName = label, dishes = dishes)
+            }
+        }
+
+        fun parseMenuSectionsJson(mealsJson: String?, gson: Gson = staticGson): List<MealSectionDto> {
+            if (mealsJson.isNullOrBlank()) return emptyList()
+            return try {
+                val type = object : TypeToken<List<MealSectionDto>>() {}.type
+                gson.fromJson<List<MealSectionDto>>(mealsJson, type) ?: emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+    }
+
     suspend fun fetchMenu(dateStr: String): Result<DailyMenuResponse> {
         return try {
             val response = apiService.getMenu(dateStr)
             if (response.isSuccessful && response.body() != null) {
                 val data = response.body()!!
+                val sections = mapDailyMenuToSections(data)
                 try {
                     menuDao.insertMenu(
                         MenuEntity(
                             menuDate = dateStr,
-                            mealsJson = gson.toJson(data.meals),
+                            mealsJson = gson.toJson(sections),
                             notes = data.notes
                         )
                     )
@@ -348,8 +403,8 @@ class ParentRepository(
     suspend fun getCommentsFeed(): Result<List<CommentItemDto>> {
         return try {
             val response = apiService.getCommentsFeed()
-            if (response.isSuccessful && response.body() != null) {
-                Result.success(response.body()!!)
+            if (response.isSuccessful) {
+                Result.success(response.body().orEmpty())
             } else {
                 Result.failure(Exception("Izohlarni yuklab bo'lmadi"))
             }
@@ -361,10 +416,24 @@ class ParentRepository(
     suspend fun getGradeComments(gradeId: Int): Result<List<CommentItemDto>> {
         return try {
             val response = apiService.getGradeComments(gradeId)
-            if (response.isSuccessful && response.body() != null) {
-                Result.success(response.body()!!)
+            if (response.isSuccessful) {
+                Result.success(response.body().orEmpty().sortedBy { it.createdAt ?: "" })
             } else {
                 Result.failure(Exception("Bahoga oid izohlarni yuklab bo'lmadi"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getMenuComments(menuDate: String, parentId: Int): Result<List<CommentItemDto>> {
+        return try {
+            val cleanDate = menuDate.split("T").firstOrNull()?.take(10) ?: menuDate
+            val response = apiService.getMenuComments(cleanDate, parentId)
+            if (response.isSuccessful) {
+                Result.success(response.body().orEmpty().sortedBy { it.createdAt ?: "" })
+            } else {
+                Result.failure(Exception("Taomnoma izohlarini yuklab bo'lmadi"))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -403,27 +472,68 @@ class ParentRepository(
     suspend fun fetchClubs(studentId: Int): Result<List<ClubEntity>> {
         return try {
             val response = apiService.getClubs(studentId)
-            if (response.isSuccessful && response.body() != null) {
-                val dtoList = response.body()!!
+            if (response.isSuccessful) {
+                val dtoList = response.body().orEmpty()
+                val dayShort = mapOf(
+                    1 to "Dush",
+                    2 to "Sesh",
+                    3 to "Chor",
+                    4 to "Pay",
+                    5 to "Jum",
+                    6 to "Shan",
+                    7 to "Yak"
+                )
                 val entities = dtoList.map { dto ->
+                    val studentStatus = dto.students
+                        ?.firstOrNull { it.studentId == studentId }
+                        ?.status
+                        ?: dto.status
+                        ?: "NONE"
+                    val formattedSchedule = dto.schedules
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.sortedBy { it.dayOfWeek }
+                        ?.joinToString(", ") { s ->
+                            val d = dayShort[s.dayOfWeek] ?: "${s.dayOfWeek}-kun"
+                            val start = s.startTime.take(5)
+                            val end = s.endTime.take(5)
+                            "$d $start-$end"
+                        }
+                        ?: dto.scheduleText
                     ClubEntity(
                         id = dto.id,
                         studentId = studentId,
                         name = dto.name,
-                        description = dto.description,
+                        description = dto.description ?: dto.subjectName,
                         teacherName = dto.teacherName,
-                        status = dto.status ?: "NONE",
-                        scheduleText = dto.scheduleText
+                        status = studentStatus,
+                        scheduleText = formattedSchedule
                     )
                 }
                 try {
-                    clubDao.insertClubs(entities)
+                    database.withTransaction {
+                        clubDao.clearClubsForStudent(studentId)
+                        clubDao.insertClubs(entities)
+                    }
                 } catch (dbEx: Exception) {
                     android.util.Log.w("ParentRepository", "Failed to cache clubs into Room: ${dbEx.message}")
                 }
                 Result.success(entities)
             } else {
                 Result.failure(Exception("To'garaklarni yuklab bo'lmadi"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getClubGrades(studentId: Int): Result<List<ClubGradeDto>> {
+        return try {
+            val response = apiService.getClubGrades()
+            if (response.isSuccessful) {
+                val filtered = response.body().orEmpty().filter { it.studentId == studentId }
+                Result.success(filtered)
+            } else {
+                Result.failure(Exception("To'garak baholarini yuklab bo'lmadi"))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -437,6 +547,7 @@ class ParentRepository(
         return try {
             val response = apiService.requestJoinClub(clubId, mapOf("student_id" to studentId))
             if (response.isSuccessful) {
+                fetchClubs(studentId)
                 Result.success(Unit)
             } else {
                 Result.failure(Exception("To'garakka so'rov yuborilmadi"))
@@ -453,6 +564,7 @@ class ParentRepository(
         return try {
             val response = apiService.cancelClubRequest(clubId, mapOf("student_id" to studentId))
             if (response.isSuccessful) {
+                fetchClubs(studentId)
                 Result.success(Unit)
             } else {
                 Result.failure(Exception("So'rovni bekor qilib bo'lmadi"))
@@ -462,34 +574,55 @@ class ParentRepository(
         }
     }
 
-    // 11. Books
+    // 11. Books & Reading Assignments
     val booksFlow: Flow<List<BookEntity>> = bookDao.getBooks()
 
     suspend fun fetchBooks(level: Int? = null): Result<List<BookEntity>> {
         return try {
             val response = apiService.getBooks(level)
-            if (response.isSuccessful && response.body() != null) {
-                val dtoList = response.body()!!
+            if (response.isSuccessful) {
+                val dtoList = response.body().orEmpty()
                 val entities = dtoList.map { dto ->
                     BookEntity(
                         id = dto.id,
                         title = dto.title,
-                        author = dto.author,
+                        author = dto.author?.takeIf { it.isNotBlank() } ?: "Muallif noma'lum",
                         description = dto.description,
                         coverUrl = dto.coverUrl,
-                        fileUrl = dto.fileUrl,
-                        level = dto.level,
-                        categoryName = dto.categoryName
+                        fileUrl = dto.downloadLink?.takeIf { it.isNotBlank() }
+                            ?: dto.fileUrl?.takeIf { it.isNotBlank() }
+                            ?: dto.pdfUrl,
+                        level = dto.level ?: dto.targetLevels?.firstOrNull(),
+                        categoryName = dto.categoryName?.takeIf { it.isNotBlank() } ?: dto.category,
+                        location = dto.locationInSchool?.takeIf { it.isNotBlank() } ?: dto.location
                     )
                 }
                 try {
-                    bookDao.insertBooks(entities)
+                    database.withTransaction {
+                        bookDao.clearBooks()
+                        bookDao.insertBooks(entities)
+                    }
                 } catch (dbEx: Exception) {
                     android.util.Log.w("ParentRepository", "Failed to cache books into Room: ${dbEx.message}")
                 }
                 Result.success(entities)
             } else {
                 Result.failure(Exception("Kitoblarni yuklab bo'lmadi"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getReadingAssignments(studentId: Int? = null): Result<List<ReadingAssignmentDto>> {
+        return try {
+            val response = apiService.getReadingAssignments()
+            if (response.isSuccessful) {
+                val all = response.body().orEmpty()
+                val filtered = if (studentId != null) all.filter { it.studentId == studentId } else all
+                Result.success(filtered)
+            } else {
+                Result.failure(Exception("Mutolaa topshiriqlarini yuklab bo'lmadi"))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -513,8 +646,8 @@ class ParentRepository(
     suspend fun getBalanceHistory(studentId: Int): Result<List<TransactionDto>> {
         return try {
             val response = apiService.getBalanceHistory(studentId)
-            if (response.isSuccessful && response.body() != null) {
-                Result.success(response.body()!!)
+            if (response.isSuccessful) {
+                Result.success(response.body().orEmpty())
             } else {
                 Result.failure(Exception("Operatsiyalar tarixini olib bo'lmadi"))
             }
@@ -531,6 +664,20 @@ class ParentRepository(
                 Result.success(response.body()!!.report)
             } else {
                 Result.failure(Exception("AI hisobotini yuklab bo'lmadi: HTTP ${response.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // 14. Qorovul Turniket Gate Attendance
+    suspend fun getParentGateAttendance(studentId: Int, days: Int = 14): Result<ParentGateAttendanceResponse> {
+        return try {
+            val response = apiService.getParentGateAttendance(studentId, days)
+            if (response.isSuccessful && response.body() != null) {
+                Result.success(response.body()!!)
+            } else {
+                Result.failure(Exception("Turniket ma'lumotini olib bo'lmadi: HTTP ${response.code()}"))
             }
         } catch (e: Exception) {
             Result.failure(e)

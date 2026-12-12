@@ -349,10 +349,10 @@ fun SchoolPickerDialog(
                                     onDismiss()
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = HarvardCrimson),
+                            colors = ButtonDefaults.buttonColors(containerColor = HarvardCrimson, contentColor = Color.White),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Saqlash", fontSize = 12.sp)
+                            Text("Saqlash", fontSize = 12.sp, color = Color.White)
                         }
                     }
                 }

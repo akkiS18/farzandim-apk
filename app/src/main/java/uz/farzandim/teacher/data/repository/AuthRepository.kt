@@ -1,17 +1,30 @@
 package uz.farzandim.teacher.data.repository
 
+import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import uz.farzandim.teacher.data.local.AppDatabase
 import uz.farzandim.teacher.data.local.SessionManager
 import uz.farzandim.teacher.data.local.dao.SchoolDao
 import uz.farzandim.teacher.data.local.dao.SessionDao
 import uz.farzandim.teacher.data.local.entity.SchoolEntity
 import uz.farzandim.teacher.data.local.entity.UserSessionEntity
+import uz.farzandim.teacher.data.model.ChangePasswordRequest
+import uz.farzandim.teacher.data.model.LoginErrorResponse
 import uz.farzandim.teacher.data.model.LoginRequest
 import uz.farzandim.teacher.data.model.SchoolDto
+import uz.farzandim.teacher.data.model.UpdateTeacherProfileRequest
 import uz.farzandim.teacher.data.remote.ApiService
+
+class LoginFailedException(
+    message: String,
+    val errorCode: String? = null,
+    val remainingAttempts: Int? = null,
+    val maxAttempts: Int? = null,
+    val lockedUntilSeconds: Int? = null
+) : Exception(message)
 
 class AuthRepository(
     private val apiService: ApiService,
@@ -25,6 +38,12 @@ class AuthRepository(
     fun getSelectedSchoolFlow(): Flow<SchoolEntity?> = schoolDao.getSelectedSchoolFlow()
     val tokenFlow: Flow<String?> = sessionManager.tokenFlow
     val userFullNameFlow: Flow<String> = sessionManager.userFullNameFlow
+    val userFirstNameFlow: Flow<String> = sessionManager.userFirstNameFlow
+    val userIdFlow: Flow<Int> = sessionManager.userIdFlow
+    val userRoleFlow: Flow<String> = sessionManager.userRoleFlow
+    val userPhoneFlow: Flow<String?> = sessionManager.userPhoneFlow
+    val passwordResetRequiredFlow: Flow<Boolean> = sessionManager.passwordResetRequiredFlow
+    val recentSchoolIdsFlow: Flow<List<String>> = sessionManager.recentSchoolIdsFlow
     val baseUrlFlow: Flow<String> = sessionManager.baseUrlFlow
     val subdomainFlow: Flow<String> = sessionManager.subdomainFlow
 
@@ -42,7 +61,6 @@ class AuthRepository(
                 Result.failure(Exception(response.errorBody()?.string() ?: "Maktablarni yuklab bo'lmadi"))
             }
         } catch (e: Exception) {
-            // If offline, fallback to cached schools
             val cached = schoolDao.getAllSchools()
             if (cached.isNotEmpty()) {
                 Result.success(cached.map { SchoolDto(it.id, it.name) })
@@ -61,13 +79,12 @@ class AuthRepository(
         }
     }
 
-    suspend fun login(phone: String, password: String): Result<Unit> {
+    suspend fun login(phone: String, password: String): Result<Boolean> {
         val inputClean = phone.trim()
         if (inputClean.isBlank()) {
             return Result.failure(Exception("Iltimos, telefon raqamingizni kiriting"))
         }
 
-        // If user enters passport format or phone
         val isPassport = inputClean.matches(Regex("^[A-Za-z]{2}\\s*\\d{7}$"))
         val request = if (isPassport) {
             LoginRequest(
@@ -91,8 +108,6 @@ class AuthRepository(
             )
         }
 
-        // Do NOT pass X-School-ID on login — backend resolves tenant via Origin header.
-        // After login, the server returns user.schoolId which we then store.
         return try {
             val response = apiService.login(request)
             if (response.isSuccessful && response.body() != null) {
@@ -103,14 +118,20 @@ class AuthRepository(
                     return Result.failure(Exception("Ushbu ilova faqat o'qituvchilar uchun mo'ljallangan"))
                 }
 
+                if (!user.schoolSubdomain.isNullOrBlank()) {
+                    sessionManager.saveSubdomain(user.schoolSubdomain)
+                }
+
                 val currentSub = sessionManager.getSubdomain()
                 val fallbackSchoolName = SessionManager.formatSubdomainToSchoolName(currentSub)
                 val resolvedSchoolId = user.schoolId ?: ""
-                val schoolName = schoolDao.getSelectedSchool()?.name?.takeIf { it.isNotBlank() && it != "Farzandim" && it != "Maktab" }
+                val schoolName = user.schoolName?.takeIf { it.isNotBlank() }
+                    ?: schoolDao.getSelectedSchool()?.name?.takeIf { it.isNotBlank() && it != "Farzandim" && it != "Maktab" }
                     ?: sessionManager.getSchoolName()?.takeIf { it.isNotBlank() && it != "Farzandim" && it != "Maktab" }
                     ?: fallbackSchoolName
 
-                // 1. Save in DataStore
+                val resolvedPhone = user.phone ?: request.phone
+
                 sessionManager.saveAuth(
                     token = data.token,
                     refreshToken = data.refreshToken,
@@ -118,7 +139,9 @@ class AuthRepository(
                     firstName = user.firstName,
                     lastName = user.lastName,
                     role = user.role,
-                    schoolId = resolvedSchoolId
+                    schoolId = resolvedSchoolId,
+                    phone = resolvedPhone,
+                    passwordResetRequired = user.passwordResetRequired
                 )
 
                 if (resolvedSchoolId.isNotEmpty()) {
@@ -126,7 +149,6 @@ class AuthRepository(
                     schoolDao.insertSchools(listOf(SchoolEntity(resolvedSchoolId, schoolName, isSelected = true)))
                 }
 
-                // 2. Cache user profile metadata in Room (tokens kept only in SessionManager)
                 sessionDao.insertSession(
                     UserSessionEntity(
                         id = user.id,
@@ -134,8 +156,8 @@ class AuthRepository(
                         lastName = user.lastName,
                         middleName = user.middleName,
                         role = user.role,
-                        phone = user.phone ?: request.phone,
-                        documentNo = user.documentNo ?: request.documentNo,
+                        phone = resolvedPhone,
+                        documentNo = user.documentNo ?: user.passport ?: request.documentNo,
                         schoolId = resolvedSchoolId,
                         schoolName = schoolName,
                         token = "",
@@ -143,18 +165,88 @@ class AuthRepository(
                     )
                 )
 
-                Result.success(Unit)
+                Result.success(user.passwordResetRequired)
             } else {
                 val rawError = response.errorBody()?.string() ?: ""
-                val errorMsg = try {
-                    org.json.JSONObject(rawError).optString("error", "Telefon raqami yoki parol noto'g'ri")
-                } catch (e: Exception) {
-                    "Telefon raqami yoki parol noto'g'ri"
+                val parsedErr = try {
+                    Gson().fromJson(rawError, LoginErrorResponse::class.java)
+                } catch (_: Exception) {
+                    null
                 }
-                Result.failure(Exception(errorMsg))
+                val errorMsg = parsedErr?.error?.takeIf { it.isNotBlank() } ?: try {
+                    JSONObject(rawError).optString("error", "Telefon raqam yoki parol noto'g'ri")
+                } catch (_: Exception) {
+                    "Telefon raqam yoki parol noto'g'ri"
+                }
+                Result.failure(
+                    LoginFailedException(
+                        message = errorMsg,
+                        errorCode = parsedErr?.errorCode,
+                        remainingAttempts = parsedErr?.remainingAttempts,
+                        maxAttempts = parsedErr?.maxAttempts,
+                        lockedUntilSeconds = parsedErr?.lockedUntilSeconds
+                    )
+                )
             }
         } catch (e: Exception) {
             Result.failure(Exception(e.message ?: "Serverga ulanib bo'lmadi"))
+        }
+    }
+
+    suspend fun changePassword(oldPassword: String, newPassword: String): Result<Unit> {
+        return try {
+            val res = apiService.changePassword(ChangePasswordRequest(oldPassword, newPassword))
+            if (res.isSuccessful) {
+                sessionManager.clearPasswordResetRequired()
+                Result.success(Unit)
+            } else {
+                val raw = res.errorBody()?.string() ?: ""
+                val msg = try {
+                    JSONObject(raw).optString("error", "Parolni o'zgartirib bo'lmadi")
+                } catch (_: Exception) {
+                    "Parolni o'zgartirib bo'lmadi"
+                }
+                Result.failure(Exception(msg))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateProfile(teacherId: Int, firstName: String, lastName: String, phone: String?): Result<Unit> {
+        return try {
+            val res = apiService.updateTeacherProfile(
+                teacherId,
+                UpdateTeacherProfileRequest(
+                    firstName = firstName.trim(),
+                    lastName = lastName.trim(),
+                    phone = phone?.trim()?.ifBlank { null }
+                )
+            )
+            if (res.isSuccessful) {
+                sessionManager.updateUserNameAndPhone(firstName.trim(), lastName.trim(), phone?.trim())
+                val currentSession = sessionDao.getSession()
+                if (currentSession != null) {
+                    sessionDao.insertSession(
+                        currentSession.copy(
+                            firstName = firstName.trim(),
+                            lastName = lastName.trim(),
+                            phone = phone?.trim() ?: currentSession.phone
+                        )
+                    )
+                }
+                Result.success(Unit)
+            } else {
+                val raw = res.errorBody()?.string() ?: ""
+                val msg = try {
+                    JSONObject(raw).optString("error", "Profilni saqlab bo'lmadi")
+                } catch (_: Exception) {
+                    "Profilni saqlab bo'lmadi"
+                }
+                Result.failure(Exception(msg))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

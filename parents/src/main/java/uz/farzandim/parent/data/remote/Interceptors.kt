@@ -16,6 +16,7 @@ class TenantInterceptor(private val sessionManager: SessionManager) : Intercepto
     private val excludedPaths = listOf(
         "api/schools/login",
         "api/schools/ping",
+        "api/schools/parent-access/",
         "api/admin/schools"
     )
 
@@ -56,6 +57,10 @@ class TenantInterceptor(private val sessionManager: SessionManager) : Intercepto
 class AuthInterceptor(private val sessionManager: SessionManager) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
+        val path = original.url.encodedPath
+        if (path.contains("api/schools/login") || path.contains("api/schools/parent-access/")) {
+            return chain.proceed(original)
+        }
         val builder = original.newBuilder()
 
         val existingAuth = original.header("Authorization")

@@ -1,24 +1,34 @@
 package uz.farzandim.parent.ui.screens.announcements
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import uz.farzandim.parent.R
-import uz.farzandim.parent.ui.components.AnnouncementFeedCard
+import androidx.compose.ui.unit.sp
+import uz.farzandim.parent.data.local.entity.AnnouncementEntity
+import uz.farzandim.parent.ui.components.ActivityFeedStream
+import uz.farzandim.parent.ui.components.AnnouncementDetailScreen
+import uz.farzandim.parent.ui.components.FullscreenImageViewer
 import uz.farzandim.parent.ui.theme.*
 import uz.farzandim.parent.ui.viewmodel.ParentViewModel
 
+private data class GalleryState(
+    val images: List<String>,
+    val startIndex: Int,
+    val title: String
+)
+
+/**
+ * Maket `S-Elonlar.dc.html`, `S-Elon.dc.html`, `S-Sorov.dc.html`, `S-Rasm.dc.html`.
+ */
 @Composable
 fun AnnouncementsScreen(
     viewModel: ParentViewModel,
@@ -26,65 +36,100 @@ fun AnnouncementsScreen(
     modifier: Modifier = Modifier
 ) {
     val announcements by viewModel.announcements.collectAsState()
+    val readAnnouncementIds by viewModel.readAnnouncementIds.collectAsState()
+    val unreadCount by viewModel.unreadAnnouncementsCount.collectAsState()
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(AppBackground)
-    ) {
-        // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = TextPrimary
-                )
+    var selectedAnnouncement by remember { mutableStateOf<AnnouncementEntity?>(null) }
+    var galleryState by remember { mutableStateOf<GalleryState?>(null) }
+
+    // Keep detail screen reactive when poll votes update the DB entity
+    val activeDetail = remember(selectedAnnouncement, announcements) {
+        selectedAnnouncement?.let { sel -> announcements.firstOrNull { it.id == sel.id } ?: sel }
+    }
+
+    BackHandler(enabled = activeDetail != null && galleryState == null) {
+        selectedAnnouncement = null
+    }
+
+    if (activeDetail != null) {
+        AnnouncementDetailScreen(
+            announcement = activeDetail,
+            onBack = { selectedAnnouncement = null },
+            onVotePoll = { optionId ->
+                viewModel.markAnnouncementRead(activeDetail.id)
+                viewModel.votePoll(activeDetail.id, optionId)
+            },
+            onOpenGallery = { imgs, startIdx, title ->
+                viewModel.markAnnouncementRead(activeDetail.id)
+                galleryState = GalleryState(imgs, startIdx, title)
             }
-            Text(
-                text = stringResource(id = R.string.announcements_title),
-                style = Typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                modifier = Modifier.padding(start = 8.dp)
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(AppBackground)
+        ) {
+            Surface(color = CardBackground, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Orqaga", tint = Color(0xFF374151))
+                        }
+                        Text(
+                            text = "E'lonlar va so'rovnomalar",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (unreadCount > 0) {
+                            TextButton(onClick = { viewModel.markAnnouncementsSeen() }) {
+                                Text(
+                                    text = "Hammasini o'qish",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = IndigoPrimary
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = BorderLight)
+                }
+            }
+
+            ActivityFeedStream(
+                announcements = announcements,
+                readAnnouncementIds = readAnnouncementIds,
+                onVotePoll = { annId, optId ->
+                    viewModel.markAnnouncementRead(annId)
+                    viewModel.votePoll(annId, optId)
+                },
+                onOpenDetail = { ann ->
+                    viewModel.markAnnouncementRead(ann.id)
+                    selectedAnnouncement = ann
+                },
+                onOpenGallery = { imgs, startIdx, title ->
+                    announcements.firstOrNull { it.title == title }?.let { viewModel.markAnnouncementRead(it.id) }
+                    galleryState = GalleryState(imgs, startIdx, title)
+                },
+                modifier = Modifier.weight(1f)
             )
         }
+    }
 
-        if (announcements.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "E'lonlar va so'rovnomalar mavjud emas",
-                    style = Typography.bodyMedium,
-                    color = TextSecondary
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                items(announcements) { ann ->
-                    AnnouncementFeedCard(
-                        announcement = ann,
-                        onVote = { optId -> viewModel.votePoll(ann.id, optId) }
-                    )
-                }
-
-                item {
-                    Spacer(modifier = Modifier.height(20.dp))
-                }
-            }
-        }
+    galleryState?.let { g ->
+        FullscreenImageViewer(
+            images = g.images,
+            initialIndex = g.startIndex,
+            title = g.title,
+            onDismiss = { galleryState = null }
+        )
     }
 }
