@@ -1,5 +1,9 @@
 # Add project specific ProGuard rules here for Farzandim Parents App
 
+# --- Crash hisobotlari uchun qator raqamlarini saqlash (retrace + mapping.txt) ---
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
 # --- Retrofit 2 & OkHttp ---
 -keepattributes Signature, InnerClasses, EnclosingMethod
 -keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
@@ -7,7 +11,6 @@
     @retrofit2.http.* <methods>;
 }
 -dontwarn retrofit2.**
--keep class retrofit2.** { *; }
 -dontwarn okhttp3.**
 -dontwarn okio.**
 
@@ -41,20 +44,16 @@
 
 # --- WorkManager & Background Sync ---
 -dontwarn androidx.work.**
--keep class androidx.work.** { *; }
 -keep class * extends androidx.work.ListenableWorker { *; }
 -keep class * extends androidx.work.Worker { *; }
 -keep class uz.farzandim.parent.data.sync.** { *; }
 
 # --- Coil Image Loading ---
 -dontwarn coil.**
--keep class coil.** { *; }
 
 # --- Jetpack Compose ---
--keep class androidx.compose.** { *; }
 -dontwarn androidx.compose.**
 
 # --- Google Play In-App Updates ---
 -dontwarn com.google.android.play.core.**
--keep class com.google.android.play.core.** { *; }
 
