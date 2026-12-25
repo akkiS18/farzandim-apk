@@ -97,10 +97,31 @@ val networkModule = module {
             .build()
             .create(ApiService::class.java)
     }
+
+    single<GamesApiService> {
+        val gamesClient = OkHttpClient.Builder()
+            .apply {
+                if (uz.farzandim.parent.BuildConfig.DEBUG) {
+                    addInterceptor(get<NetworkDebugInterceptor>())
+                    addInterceptor(get<HttpLoggingInterceptor>())
+                }
+            }
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .build()
+
+        Retrofit.Builder()
+            .baseUrl("https://games.farzandim-edu.uz/")
+            .client(gamesClient)
+            .addConverterFactory(GsonConverterFactory.create(get<Gson>()))
+            .build()
+            .create(GamesApiService::class.java)
+    }
 }
 
 val repositoryModule = module {
-    single { AuthRepository(get(), get(), get(), get()) }
+    single { AuthRepository(get(), get(), get(), get(), get()) }
     single { ParentRepository(get(), get(), get()) }
     single { SyncManager(androidContext(), get(), get(), get()) }
 }

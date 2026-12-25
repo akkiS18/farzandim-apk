@@ -23,8 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.launch
+import uz.farzandim.parent.util.GoogleSignInHelper
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -51,7 +54,8 @@ fun LoginScreen(
     viewModel: AuthViewModel,
     onLoginSuccess: () -> Unit,
     isAddingAccount: Boolean = false,
-    onCancelAddAccount: (() -> Unit)? = null
+    onCancelAddAccount: (() -> Unit)? = null,
+    onOpenPublicGamesAuth: (() -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val currentSubdomain by viewModel.subdomain.collectAsState()
@@ -66,6 +70,11 @@ fun LoginScreen(
     var showForgotPasswordSheet by remember { mutableStateOf(false) }
     var showAccessCodeSheet by remember { mutableStateOf(false) }
     val accessCodeState by viewModel.accessCodeState.collectAsState()
+    val globalAuthLoading by viewModel.globalAuthLoading.collectAsState()
+    val globalAuthError by viewModel.globalAuthError.collectAsState()
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var isLaunchingGoogle by remember { mutableStateOf(false) }
     var readyForAuth by remember(isAddingAccount) { mutableStateOf(!isAddingAccount) }
 
     LaunchedEffect(isAddingAccount) {
@@ -147,6 +156,116 @@ fun LoginScreen(
                 fontSize = 14.sp,
                 color = TextSecondary
             )
+        }
+
+        // Primary Unified Login: Google Sign-In
+        if (!isAddingAccount) {
+            val isGoogleBusy = isLaunchingGoogle || globalAuthLoading
+            OutlinedButton(
+                onClick = {
+                    if (isGoogleBusy) return@OutlinedButton
+                    viewModel.clearGlobalError()
+                    isLaunchingGoogle = true
+                    coroutineScope.launch {
+                        val tokenResult = GoogleSignInHelper.signIn(context)
+                        isLaunchingGoogle = false
+                        tokenResult.onSuccess { idToken ->
+                            viewModel.loginWithGoogle(idToken)
+                        }.onFailure { err ->
+                            // Surface error through UI state
+                            viewModel.clearGlobalError()
+                            android.widget.Toast.makeText(
+                                context,
+                                err.message ?: "Google bilan kirishda xatolik",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                },
+                enabled = !isGoogleBusy && uiState !is AuthUiState.Loading,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.25.dp, BorderMedium),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = CardBackground,
+                    contentColor = TextPrimary
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+            ) {
+                if (isGoogleBusy) {
+                    CircularProgressIndicator(
+                        color = IndigoPrimary,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Tekshirilmoqda...",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                } else {
+                    Surface(
+                        shape = CircleShape,
+                        color = IndigoContainer,
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "G",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = IndigoPrimary
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Google bilan kirish",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                }
+            }
+
+            if (!globalAuthError.isNullOrBlank()) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ErrorOutline,
+                        contentDescription = null,
+                        tint = DangerRed,
+                        modifier = Modifier.padding(top = 1.dp).size(16.dp)
+                    )
+                    Text(
+                        text = globalAuthError ?: "",
+                        color = DangerRed,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HorizontalDivider(modifier = Modifier.weight(1f), color = BorderLight)
+                Text(
+                    text = "yoki maktab hisobi bilan",
+                    fontSize = 12.sp,
+                    color = TextMuted
+                )
+                HorizontalDivider(modifier = Modifier.weight(1f), color = BorderLight)
+            }
         }
 
         // Maktab selector card (minHeight 60dp, #FFFFFF, 1dp #D1D5DB, radius 12dp)
@@ -370,7 +489,7 @@ fun LoginScreen(
                         .size(18.dp)
                 )
                 Text(
-                    text = "Login va parolni sinf rahbaringiz beradi. Birinchi kirishda parolni almashtirishingiz so'raladi.",
+                    text = "Login va parolni sinf rahbaringiz beradi. Kirganingizdan so'ng Profil → Parol bo'limida parolingizni yangilashingiz mumkin.",
                     fontSize = 13.sp,
                     color = TextSecondary
                 )
@@ -386,7 +505,13 @@ fun LoginScreen(
             onDismiss = { showSchoolPickerDialog = false },
             onSelectSchool = { school -> viewModel.selectSchool(school) },
             onRefresh = { viewModel.loadSchools() },
-            onManualSubdomain = { newSubdomain -> viewModel.saveSubdomain(newSubdomain) }
+            onManualSubdomain = { newSubdomain -> viewModel.saveSubdomain(newSubdomain) },
+            onSelectOtherForGames = if (!isAddingAccount && onOpenPublicGamesAuth != null) {
+                {
+                    showSchoolPickerDialog = false
+                    onOpenPublicGamesAuth()
+                }
+            } else null
         )
     }
 

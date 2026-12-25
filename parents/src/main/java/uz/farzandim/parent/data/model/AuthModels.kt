@@ -89,6 +89,7 @@ data class SavedAccount(
     @SerializedName("last_name") val lastName: String,
     @SerializedName("role") val role: String,
     @SerializedName("passport") val passport: String? = null,
+    @SerializedName("username") val username: String? = null,
     @SerializedName("school_id") val schoolId: String,
     @SerializedName("school_name") val schoolName: String? = null,
     @SerializedName("subdomain") val subdomain: String,
@@ -97,9 +98,18 @@ data class SavedAccount(
     @SerializedName("last_seen_announcement_id") val lastSeenAnnouncementId: Int = 0
 ) {
     val fullName: String
-        get() = "$firstName $lastName".trim().ifEmpty { "Ota-ona" }
+        get() = "$firstName $lastName".trim().ifEmpty { username?.takeIf { it.isNotBlank() } ?: "Ota-ona" }
+
+    val isPublicGamesOnly: Boolean
+        get() = isPublicGamesRole(role) || schoolId.equals(PUBLIC_SCHOOL_ID, ignoreCase = true)
 
     companion object {
+        const val PUBLIC_GAME_ROLE = "PUBLIC_GAME"
+        const val PUBLIC_SCHOOL_ID = "public"
+
+        fun isPublicGamesRole(role: String?): Boolean =
+            role.equals(PUBLIC_GAME_ROLE, ignoreCase = true)
+
         fun buildKey(subdomain: String, userId: Int): String =
             "${subdomain.trim().lowercase()}:$userId"
 
@@ -116,3 +126,42 @@ data class SavedAccount(
             list.filterNot { it.accountKey == accountKey }
     }
 }
+
+data class CheckUsernameResponse(
+    @SerializedName("username") val username: String = "",
+    @SerializedName("valid") val valid: Boolean = false,
+    @SerializedName("available") val available: Boolean = false,
+    @SerializedName("message") val message: String = ""
+)
+
+data class PublicGameRegisterRequest(
+    @SerializedName("first_name") val firstName: String,
+    @SerializedName("last_name") val lastName: String,
+    @SerializedName("username") val username: String,
+    @SerializedName("pin") val pin: String
+)
+
+data class PublicGameLoginRequest(
+    @SerializedName("username") val username: String,
+    @SerializedName("pin") val pin: String
+)
+
+data class PublicGameUserDto(
+    @SerializedName("id") val id: Int,
+    @SerializedName("username") val username: String,
+    @SerializedName("first_name") val firstName: String,
+    @SerializedName("last_name") val lastName: String = "",
+    @SerializedName("role") val role: String = SavedAccount.PUBLIC_GAME_ROLE,
+    @SerializedName("school_id") val schoolId: String = SavedAccount.PUBLIC_SCHOOL_ID,
+    @SerializedName("school_name") val schoolName: String? = "Farzandim Games",
+    @SerializedName("school_subdomain") val schoolSubdomain: String? = SavedAccount.PUBLIC_SCHOOL_ID
+)
+
+data class PublicGameAuthResponse(
+    @SerializedName("token") val token: String,
+    @SerializedName("refresh_token") val refreshToken: String? = null,
+    @SerializedName("user") val user: PublicGameUserDto
+)
+
+fun normalizePublicUsername(raw: String): String =
+    raw.trim().lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '_' || it == '-' }.take(32)

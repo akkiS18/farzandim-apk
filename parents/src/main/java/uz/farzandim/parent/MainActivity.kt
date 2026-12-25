@@ -31,11 +31,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import uz.farzandim.parent.data.local.SessionManager
+import uz.farzandim.parent.data.model.SavedAccount
 import uz.farzandim.parent.ui.screens.auth.LoginScreen
+import uz.farzandim.parent.ui.screens.auth.PublicGamesAuthScreen
+import uz.farzandim.parent.ui.screens.family.GlobalFamilyHostScreen
+import uz.farzandim.parent.ui.screens.games.GamesWebViewScreen
 import uz.farzandim.parent.ui.screens.main.MainContainerScreen
 import uz.farzandim.parent.ui.screens.pin.PinScreen
 import uz.farzandim.parent.ui.screens.pin.PinScreenMode
-import uz.farzandim.parent.ui.screens.settings.FirstLoginPasswordScreen
 import uz.farzandim.parent.ui.theme.*
 import uz.farzandim.parent.ui.viewmodel.AuthViewModel
 import uz.farzandim.parent.util.LocaleHelper
@@ -88,21 +91,30 @@ class MainActivity : FragmentActivity() {
             ) {
                 FarzandimParentTheme {
                     val isAuthenticated by authViewModel.isAuthenticated.collectAsState()
+                    val isGlobalAuthenticated by authViewModel.isGlobalAuthenticated.collectAsState()
                     val isPinSet by authViewModel.isPinSet.collectAsState()
                     val savedAccounts by authViewModel.savedAccounts.collectAsState()
+                    val activeAccountKey by authViewModel.activeAccountKey.collectAsState()
+                    val userRole by authViewModel.userRole.collectAsState()
                     val autoLockMinutes by authViewModel.autoLockMinutes.collectAsState()
-                    val passwordResetRequired by authViewModel.passwordResetRequired.collectAsState()
-                    val lastLoginPassword by authViewModel.lastLoginPassword.collectAsState()
-                    val userPassport by authViewModel.userPassport.collectAsState()
+
+                    val activeAccount = remember(savedAccounts, activeAccountKey) {
+                        savedAccounts.firstOrNull { it.accountKey == activeAccountKey } ?: savedAccounts.firstOrNull()
+                    }
+                    val isPublicGamesAccount = SavedAccount.isPublicGamesRole(userRole) ||
+                        (activeAccount?.isPublicGamesOnly == true)
 
                     var isUnlocked by rememberSaveable { mutableStateOf(false) }
                     var isAddingAccount by rememberSaveable { mutableStateOf(false) }
+                    var showPublicGamesAuth by rememberSaveable { mutableStateOf(false) }
                     var backgroundedAt by rememberSaveable { mutableLongStateOf(0L) }
                     val lifecycleOwner = LocalLifecycleOwner.current
 
                     LaunchedEffect(isAuthenticated) {
                         if (isAuthenticated == false) {
                             isAddingAccount = false
+                        } else if (isAuthenticated == true) {
+                            showPublicGamesAuth = false
                         }
                     }
 
@@ -130,34 +142,67 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
-                    when (isAuthenticated) {
-                        null -> {
+                    when {
+                        isGlobalAuthenticated == null || isAuthenticated == null -> {
                             SplashScreen()
                         }
-                        false -> {
-                            LoginScreen(
-                                viewModel = authViewModel,
-                                onLoginSuccess = {}
+                        isGlobalAuthenticated == true -> {
+                            GlobalFamilyHostScreen(
+                                authViewModel = authViewModel,
+                                onLogout = {
+                                    authViewModel.logoutGlobal {
+                                        isUnlocked = false
+                                        showPublicGamesAuth = false
+                                    }
+                                }
                             )
                         }
-                        true -> {
-                            val activeTempPwd = lastLoginPassword
-                            if (isPinSet == null) {
-                                SplashScreen()
-                            } else if (passwordResetRequired && !activeTempPwd.isNullOrBlank()) {
-                                FirstLoginPasswordScreen(
-                                    authViewModel = authViewModel,
-                                    initialOldPassword = activeTempPwd,
-                                    passport = userPassport,
-                                    onSuccess = {},
-                                    onSkip = { authViewModel.skipFirstLoginPasswordChange() }
+                        isAuthenticated == false -> {
+                            if (showPublicGamesAuth) {
+                                PublicGamesAuthScreen(
+                                    viewModel = authViewModel,
+                                    onAuthSuccess = {
+                                        showPublicGamesAuth = false
+                                    },
+                                    onBack = {
+                                        authViewModel.resetPublicAuthState()
+                                        showPublicGamesAuth = false
+                                    }
                                 )
+                            } else {
+                                LoginScreen(
+                                    viewModel = authViewModel,
+                                    onLoginSuccess = {},
+                                    onOpenPublicGamesAuth = {
+                                        authViewModel.resetPublicAuthState()
+                                        showPublicGamesAuth = true
+                                    }
+                                )
+                            }
+                        }
+                        else -> {
+                            if (isPublicGamesAccount) {
+                                GamesWebViewScreen(
+                                    onBack = {},
+                                    activeAccount = activeAccount,
+                                    selectedChildId = activeAccount?.userId,
+                                    fallbackSchoolId = SavedAccount.PUBLIC_SCHOOL_ID,
+                                    isPublicStandalone = true,
+                                    onLogout = {
+                                        authViewModel.logout {
+                                            isUnlocked = false
+                                            showPublicGamesAuth = false
+                                        }
+                                    }
+                                )
+                            } else if (isPinSet == null) {
+                                SplashScreen()
                             } else if (!isUnlocked) {
                                 val pinMode = if (isPinSet == true) PinScreenMode.ENTER else PinScreenMode.CREATE
                                 PinScreen(
                                     viewModel = authViewModel,
                                     mode = pinMode,
-                                    showStepLabel = pinMode == PinScreenMode.CREATE,
+                                    showStepLabel = false,
                                     onForgotPin = {
                                         authViewModel.logout {
                                             isUnlocked = false
@@ -193,7 +238,8 @@ class MainActivity : FragmentActivity() {
                                     onAddAccount = {
                                         authViewModel.resetState()
                                         isAddingAccount = true
-                                    }
+                                    },
+                                    authViewModel = authViewModel
                                 )
                             }
                         }

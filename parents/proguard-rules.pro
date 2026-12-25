@@ -57,3 +57,7 @@
 # --- Google Play In-App Updates ---
 -dontwarn com.google.android.play.core.**
 
+# --- Google Sign-In / Credential Manager ---
+-dontwarn androidx.credentials.**
+-dontwarn com.google.android.libraries.identity.googleid.**
+

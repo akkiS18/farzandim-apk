@@ -68,6 +68,7 @@ fun ParentBottomNavigationBar(
     unapprovedGradesCount: Int = 0,
     unreadCommentsCount: Int = 0,
     profileBadgeCount: Int = 0,
+    showProfileDot: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val tabs = remember { ParentBottomTab.entries }
@@ -228,7 +229,16 @@ fun ParentBottomNavigationBar(
                                     }
                             )
 
-                            if (badgeCount > 0) {
+                            if (tab == ParentBottomTab.SETTINGS && (showProfileDot || badgeCount > 0)) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = 3.dp, y = (-2).dp)
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(BadgeRed)
+                                        .border(1.5.dp, CardBackground, CircleShape)
+                                )
+                            } else if (badgeCount > 0) {
                                 Box(
                                     modifier = Modifier
                                         .offset(x = 10.dp, y = (-5).dp)

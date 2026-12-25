@@ -2,18 +2,35 @@ package uz.farzandim.parent.ui.screens.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.koin.androidx.compose.koinViewModel
 import uz.farzandim.parent.R
 import uz.farzandim.parent.data.local.entity.ChildEntity
@@ -82,7 +99,24 @@ fun MainContainerScreen(
     val availableSchools by authViewModel.availableSchools.collectAsState()
     val schoolName by authViewModel.schoolName.collectAsState()
     val passwordResetRequired by authViewModel.passwordResetRequired.collectAsState()
+    val showPasswordChangePopup by authViewModel.showPasswordChangePopup.collectAsState()
+    val lastLoginPassword by authViewModel.lastLoginPassword.collectAsState()
+    val shouldShowPasswordPopup = showPasswordChangePopup &&
+        passwordResetRequired &&
+        currentSubScreen == SubScreen.NONE
+    val passwordPopupProgress = remember { Animatable(1f) }
     val isOnline by rememberIsOnline()
+
+    LaunchedEffect(shouldShowPasswordPopup) {
+        if (shouldShowPasswordPopup) {
+            passwordPopupProgress.snapTo(1f)
+            passwordPopupProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 7000, easing = LinearEasing)
+            )
+            authViewModel.dismissPasswordChangePopup()
+        }
+    }
 
     LaunchedEffect(Unit) {
         AppUpdateHelper.checkForUpdate(context) { state ->
@@ -134,7 +168,7 @@ fun MainContainerScreen(
                             onTabSelected = { tab -> currentTab = tab },
                             unapprovedGradesCount = unapprovedGradesCount,
                             unreadCommentsCount = unreadAnnouncementsCount,
-                            profileBadgeCount = (if (isUpdateAvailable) 1 else 0) + (if (passwordResetRequired) 1 else 0)
+                            showProfileDot = isUpdateAvailable || passwordResetRequired
                         )
                     }
                 }
@@ -234,7 +268,8 @@ fun MainContainerScreen(
                         SubScreen.CHANGE_PASSWORD -> {
                             ChangePasswordScreen(
                                 authViewModel = authViewModel,
-                                onBack = { currentSubScreen = SubScreen.NONE }
+                                onBack = { currentSubScreen = SubScreen.NONE },
+                                initialOldPassword = lastLoginPassword.orEmpty()
                             )
                         }
                         SubScreen.HELP -> {
@@ -273,7 +308,8 @@ fun MainContainerScreen(
                                 onOpenAiReport = { currentSubScreen = SubScreen.AI_REPORT },
                                 onOpenGames = { currentSubScreen = SubScreen.GAMES },
                                 onAddAccount = onAddAccount,
-                                onLogout = onLogout
+                                onLogout = onLogout,
+                                authViewModel = authViewModel
                             )
                         }
                         ParentBottomTab.DIARY -> {
@@ -307,10 +343,131 @@ fun MainContainerScreen(
                                     currentSubScreen = SubScreen.CHILD_DETAIL
                                 },
                                 onOpenChangePin = { currentSubScreen = SubScreen.CHANGE_PIN },
-                                onOpenChangePassword = { currentSubScreen = SubScreen.CHANGE_PASSWORD },
-                                onOpenHelp = { currentSubScreen = SubScreen.HELP }
+                                onOpenChangePassword = {
+                                    authViewModel.dismissPasswordChangePopup()
+                                    currentSubScreen = SubScreen.CHANGE_PASSWORD
+                                },
+                                onOpenHelp = { currentSubScreen = SubScreen.HELP },
+                                authViewModel = authViewModel
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = shouldShowPasswordPopup,
+            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardBackground,
+                border = BorderStroke(1.dp, BorderLight),
+                shadowElevation = 8.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                authViewModel.dismissPasswordChangePopup()
+                                currentSubScreen = SubScreen.CHANGE_PASSWORD
+                            }
+                            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.size(40.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(WarningOrangeBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Key,
+                                    contentDescription = null,
+                                    tint = WarningOrange,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 2.dp, y = (-2).dp)
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(BadgeRed)
+                                    .border(1.5.dp, CardBackground, CircleShape)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Vaqtinchalik parolni almashtiring",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Profil → Parol bo'limida yangilashingiz mumkin",
+                                fontSize = 12.5.sp,
+                                color = TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = IndigoContainer,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    authViewModel.dismissPasswordChangePopup()
+                                    currentSubScreen = SubScreen.CHANGE_PASSWORD
+                                }
+                        ) {
+                            Text(
+                                text = "O'zgartirish",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = IndigoDark,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { authViewModel.dismissPasswordChangePopup() },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Yopish",
+                                tint = TextMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(WarningOrangeBg)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(passwordPopupProgress.value)
+                                .fillMaxHeight()
+                                .background(WarningOrange)
+                        )
                     }
                 }
             }

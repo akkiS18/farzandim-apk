@@ -14,6 +14,9 @@ if (localPropertiesFile.exists()) {
     localProperties.load(FileInputStream(localPropertiesFile))
 }
 val apiBaseUrl: String = localProperties.getProperty("API_BASE_URL") ?: "https://api.farzandim-edu.uz"
+val googleWebClientId: String = localProperties.getProperty("GOOGLE_WEB_CLIENT_ID")
+    ?: System.getenv("GOOGLE_WEB_CLIENT_ID")
+    ?: ""
 
 android {
     namespace = "uz.farzandim.parent"
@@ -27,6 +30,7 @@ android {
         versionName = "1.1.0"
 
         buildConfigField("String", "BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -128,6 +132,11 @@ dependencies {
 
     // Google Play In-App Updates
     implementation(libs.play.app.update.ktx)
+
+    // Google Sign-In via Credential Manager
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
 
     // Testing & Debug
     testImplementation(libs.junit)

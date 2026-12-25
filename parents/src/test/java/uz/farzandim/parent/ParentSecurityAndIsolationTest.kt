@@ -7,8 +7,11 @@ import uz.farzandim.parent.data.local.SessionManager
 import uz.farzandim.parent.data.local.entity.ClubEntity
 import uz.farzandim.parent.data.model.CommentItemDto
 import uz.farzandim.parent.data.model.DailyMenuResponse
+import uz.farzandim.parent.data.model.GlobalAuthResponse
+import uz.farzandim.parent.data.model.GlobalChildDto
 import uz.farzandim.parent.data.model.SavedAccount
 import uz.farzandim.parent.data.model.TransactionDto
+import uz.farzandim.parent.data.model.normalizePublicUsername
 import uz.farzandim.parent.data.repository.ParentRepository
 import uz.farzandim.parent.ui.screens.balance.formatTransactionAmount
 import uz.farzandim.parent.ui.screens.balance.isDepositTransaction
@@ -256,5 +259,132 @@ class ParentSecurityAndIsolationTest {
         assertTrue(bundle.localStorageScript.contains("games_user"))
         assertTrue(bundle.localStorageScript.contains("games_selected_child_id"))
         assertTrue(bundle.localStorageScript.contains("101"))
+    }
+
+    @Test
+    fun `normalizePublicUsername and buildGamesSsoBundle support public games-only account`() {
+        assertEquals("ali_01", normalizePublicUsername("  Ali_01!@#  "))
+        assertEquals("jasur.uz-7", normalizePublicUsername("JASUR.uz-7"))
+
+        val publicAccount = SavedAccount(
+            accountKey = SavedAccount.buildKey(SavedAccount.PUBLIC_SCHOOL_ID, 77),
+            userId = 77,
+            firstName = "Ali",
+            lastName = "Valiyev",
+            role = SavedAccount.PUBLIC_GAME_ROLE,
+            passport = null,
+            username = "ali_01",
+            schoolId = SavedAccount.PUBLIC_SCHOOL_ID,
+            schoolName = "Farzandim Games",
+            subdomain = SavedAccount.PUBLIC_SCHOOL_ID,
+            token = "pub-jwt-tok",
+            refreshToken = "pub-ref-tok"
+        )
+        assertTrue(publicAccount.isPublicGamesOnly)
+        assertEquals("public:77", publicAccount.accountKey)
+
+        val bundle = buildGamesSsoBundle(
+            account = publicAccount,
+            selectedChildId = 77,
+            fallbackSchoolId = SavedAccount.PUBLIC_SCHOOL_ID
+        )
+        val encodedHash = bundle.targetUrl.substringAfter("#sso=")
+        val decodedJson = String(Base64.getDecoder().decode(URLDecoder.decode(encodedHash, "UTF-8")), Charsets.UTF_8)
+        val map = Gson().fromJson<Map<String, Any>>(decodedJson, Map::class.java)
+        assertEquals("public", map["school_id"])
+        assertEquals("games.farzandim-edu.uz", map["origin_host"])
+        assertEquals(77.0, (map["child_id"] as Number).toDouble(), 0.001)
+
+        @Suppress("UNCHECKED_CAST")
+        val user = map["user"] as Map<String, Any>
+        assertEquals("PUBLIC_GAME", user["role"])
+        assertEquals("ali_01", user["username"])
+        assertEquals("Farzandim Games", user["school_name"])
+    }
+
+    @Test
+    fun `GlobalChildDto isSchoolLinked and GlobalAuthResponse deserialize cleanly`() {
+        val gamesOnly = GlobalChildDto(
+            id = "gc-1",
+            firstName = "Aziz",
+            lastName = "Karimov",
+            source = "PUBLIC_GAMES",
+            publicGamesStudentId = 1001L,
+            schoolId = null,
+            schoolStudentId = null
+        )
+        assertFalse(gamesOnly.isSchoolLinked)
+
+        val schoolLinked = GlobalChildDto(
+            id = "gc-2",
+            firstName = "Madina",
+            lastName = "Karimova",
+            source = "SCHOOL",
+            schoolId = "school-uuid-1",
+            schoolStudentId = 55
+        )
+        assertTrue(schoolLinked.isSchoolLinked)
+
+        val rawJson = """
+            {
+              "token": "global-jwt",
+              "refresh_token": "global-refresh",
+              "user": {
+                "id": "u-1",
+                "email": "parent@gmail.com",
+                "first_name": "Akmal",
+                "last_name": "Karimov",
+                "avatar_url": "https://example.com/a.png"
+              },
+              "children": [
+                {
+                  "id": "gc-1",
+                  "first_name": "Aziz",
+                  "last_name": "Karimov",
+                  "full_name": "Aziz Karimov",
+                  "grade_level": 4,
+                  "source": "PUBLIC_GAMES",
+                  "public_games_student_id": 1000001,
+                  "share_key": "ABCD-2345"
+                }
+              ],
+              "linked_schools": [
+                {
+                  "school_id": "sch-1",
+                  "school_name": "1-maktab",
+                  "subdomain": "maktab1",
+                  "tenant_parent_id": 12
+                }
+              ],
+              "pending_merge_suggestions": [
+                {
+                  "global_child_id": "gc-1",
+                  "public_games_student_id": 1000001,
+                  "child_full_name": "Aziz Karimov",
+                  "child_grade_level": 4,
+                  "child_xp": 240,
+                  "child_level": 3,
+                  "school_id": "sch-1",
+                  "school_name": "1-maktab",
+                  "school_student_id": 88,
+                  "school_student_name": "Azizbek Karimov",
+                  "school_class_name": "4-A",
+                  "similarity": 0.92
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = Gson().fromJson(rawJson, GlobalAuthResponse::class.java)
+        assertEquals("global-jwt", parsed.token)
+        assertEquals("parent@gmail.com", parsed.user.email)
+        assertEquals(1, parsed.children.size)
+        assertFalse(parsed.children.first().isSchoolLinked)
+        assertEquals("ABCD-2345", parsed.children.first().shareKey)
+        assertEquals(1, parsed.linkedSchools.size)
+        assertEquals("maktab1", parsed.linkedSchools.first().subdomain)
+        assertEquals(1, parsed.pendingMergeSuggestions.size)
+        assertEquals(240, parsed.pendingMergeSuggestions.first().childXp)
+        assertEquals(0.92, parsed.pendingMergeSuggestions.first().similarity, 0.001)
     }
 }

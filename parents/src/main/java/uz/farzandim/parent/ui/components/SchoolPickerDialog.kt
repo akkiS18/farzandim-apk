@@ -52,7 +52,8 @@ fun SchoolPickerDialog(
     onDismiss: () -> Unit,
     onSelectSchool: (SchoolDto) -> Unit,
     onRefresh: () -> Unit,
-    onManualSubdomain: (String) -> Unit
+    onManualSubdomain: (String) -> Unit,
+    onSelectOtherForGames: (() -> Unit)? = null
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showManualCodeMode by remember { mutableStateOf(false) }
@@ -244,6 +245,15 @@ fun SchoolPickerDialog(
 
                     Spacer(modifier = Modifier.weight(1f))
 
+                    if (onSelectOtherForGames != null) {
+                        OtherSchoolForGamesCard(
+                            onClick = {
+                                onDismiss()
+                                onSelectOtherForGames()
+                            }
+                        )
+                    }
+
                     if (showManualCodeMode && filteredSchools.isNotEmpty()) {
                         TextButton(
                             onClick = { showManualCodeMode = false },
@@ -356,6 +366,15 @@ fun SchoolPickerDialog(
                     }
                 }
 
+                if (onSelectOtherForGames != null) {
+                    OtherSchoolForGamesCard(
+                        onClick = {
+                            onDismiss()
+                            onSelectOtherForGames()
+                        }
+                    )
+                }
+
                 OutlinedButton(
                     onClick = { showManualCodeMode = true },
                     shape = RoundedCornerShape(12.dp),
@@ -372,6 +391,63 @@ fun SchoolPickerDialog(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OtherSchoolForGamesCard(
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = IndigoContainer,
+        border = BorderStroke(1.dp, IndigoBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(IndigoPrimary),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SportsEsports,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Boshqa",
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+                Text(
+                    text = "Maktabim ro'yxatda yo'q · faqat o'yinlar",
+                    fontSize = 12.5.sp,
+                    color = IndigoDark
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = IndigoPrimary,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }

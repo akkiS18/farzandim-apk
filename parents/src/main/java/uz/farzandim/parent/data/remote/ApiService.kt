@@ -183,4 +183,58 @@ interface ApiService {
         @Query("student_id") studentId: Int,
         @Query("days") days: Int = 14
     ): Response<ParentGateAttendanceResponse>
+
+    // 22. Global Google Parent Account, Family Children, Student Keys & Multi-School Linking
+    @POST("api/global/auth/google")
+    suspend fun authWithGoogle(
+        @Body request: GoogleAuthRequest
+    ): Response<GlobalAuthResponse>
+
+    @POST("api/global/auth/refresh")
+    suspend fun refreshGlobalToken(
+        @Body request: RefreshTokenRequest
+    ): Response<RefreshTokenResponse>
+
+    @GET("api/global/me")
+    suspend fun getGlobalMe(): Response<GlobalMeResponse>
+
+    @POST("api/global/children")
+    suspend fun createGlobalChild(
+        @Body request: CreateGlobalChildRequest
+    ): Response<CreateGlobalChildResponse>
+
+    @POST("api/global/children/{id}/share-key")
+    suspend fun rotateGlobalChildShareKey(
+        @Path("id") childId: String
+    ): Response<RotateShareKeyResponse>
+
+    @POST("api/global/children/link-by-key")
+    suspend fun linkByKey(
+        @Body request: LinkByKeyRequest
+    ): Response<LinkByKeyResponse>
+
+    @POST("api/global/schools/link-by-passport")
+    suspend fun linkSchoolByPassport(
+        @Body request: LinkSchoolByPassportRequest
+    ): Response<LinkSchoolByPassportResponse>
+
+    @POST("api/global/children/merge")
+    suspend fun mergeGlobalChild(
+        @Body request: MergeChildRequest
+    ): Response<MergeChildResponse>
+
+    @POST("api/global/children/attach-school-student")
+    suspend fun attachSchoolStudentSeparate(
+        @Body request: AttachSchoolStudentRequest
+    ): Response<AttachSchoolStudentResponse>
+
+    @POST("api/global/schools/{schoolId}/session")
+    suspend fun createSchoolSession(
+        @Path("schoolId") schoolId: String
+    ): Response<GlobalSchoolSessionResponse>
+
+    @POST("api/global/games-session")
+    suspend fun createGlobalGamesSession(
+        @Body request: GlobalGamesSessionRequest
+    ): Response<GlobalGamesSessionResponse>
 }

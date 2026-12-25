@@ -133,6 +133,9 @@ fun DashboardScreen(
     val activeAccountKey by authViewModel.activeAccountKey.collectAsState()
     val schoolName by authViewModel.schoolName.collectAsState()
     val userPassport by authViewModel.userPassport.collectAsState()
+    val showPasswordChangePopup by authViewModel.showPasswordChangePopup.collectAsState()
+    val passwordResetRequired by authViewModel.passwordResetRequired.collectAsState()
+    val isPasswordPopupBlockingToast = showPasswordChangePopup && passwordResetRequired
 
     var showAccountSheet by remember { mutableStateOf(false) }
     var showChildSheet by remember { mutableStateOf(false) }
@@ -156,8 +159,8 @@ fun DashboardScreen(
     }
 
     // 2.5: Tepada 5 soniyada yo'qoluvchi yangilanish xabari
-    LaunchedEffect(showUpdateToast) {
-        if (showUpdateToast) {
+    LaunchedEffect(showUpdateToast, isPasswordPopupBlockingToast) {
+        if (showUpdateToast && !isPasswordPopupBlockingToast) {
             toastProgress.snapTo(1f)
             toastProgress.animateTo(0f, animationSpec = tween(durationMillis = 5000, easing = LinearEasing))
             AppUpdateHelper.hasDismissedUpdateModalInSession = true
@@ -523,7 +526,7 @@ fun DashboardScreen(
 
         // 2.5 Yangilanish xabari — tepada, 5 soniyada yo'qoladi
         AnimatedVisibility(
-            visible = showUpdateToast && updateState.isUpdateAvailable,
+            visible = showUpdateToast && updateState.isUpdateAvailable && !isPasswordPopupBlockingToast,
             enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
             modifier = Modifier

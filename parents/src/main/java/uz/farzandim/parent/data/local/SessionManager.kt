@@ -41,6 +41,12 @@ class SessionManager(private val context: Context) {
         val KEY_SAVED_ACCOUNTS_JSON = stringPreferencesKey("saved_accounts_json")
         val KEY_ACTIVE_ACCOUNT_KEY = stringPreferencesKey("active_account_key")
 
+        // Global Google Parent Identity
+        val KEY_GLOBAL_TOKEN = stringPreferencesKey("global_auth_token")
+        val KEY_GLOBAL_REFRESH_TOKEN = stringPreferencesKey("global_refresh_token")
+        val KEY_GLOBAL_USER_JSON = stringPreferencesKey("global_user_json")
+        val KEY_ACTIVE_GLOBAL_CHILD_ID = stringPreferencesKey("active_global_child_id")
+
         const val DEFAULT_SUBDOMAIN = "test_school"
         val DEFAULT_BASE_URL: String = uz.farzandim.parent.BuildConfig.BASE_URL
 
@@ -192,6 +198,7 @@ class SessionManager(private val context: Context) {
     }
 
     val userPassportFlow: Flow<String?> = context.dataStore.data.map { it[KEY_USER_PASSPORT] }
+    val userRoleFlow: Flow<String?> = context.dataStore.data.map { it[KEY_USER_ROLE] }
 
     val isPinSetFlow: Flow<Boolean> = context.dataStore.data.map {
         !it[KEY_PIN_HASH].isNullOrBlank()
@@ -215,6 +222,18 @@ class SessionManager(private val context: Context) {
 
     val passwordResetRequiredFlow: Flow<Boolean> = context.dataStore.data.map {
         it[KEY_PASSWORD_RESET_REQUIRED] ?: false
+    }
+
+    val globalTokenFlow: Flow<String?> = context.dataStore.data.map { it[KEY_GLOBAL_TOKEN] }
+    val activeGlobalChildIdFlow: Flow<String?> = context.dataStore.data.map { it[KEY_ACTIVE_GLOBAL_CHILD_ID] }
+    val globalUserFlow: Flow<uz.farzandim.parent.data.model.GlobalUserDto?> = context.dataStore.data.map { prefs ->
+        val raw = prefs[KEY_GLOBAL_USER_JSON]
+        if (raw.isNullOrBlank()) null
+        else try {
+            accountsGson.fromJson(raw, uz.farzandim.parent.data.model.GlobalUserDto::class.java)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private val accountsGson = Gson()
@@ -545,6 +564,59 @@ class SessionManager(private val context: Context) {
 
     suspend fun getToken(): String? = context.dataStore.data.first()[KEY_TOKEN]
     suspend fun getRefreshToken(): String? = context.dataStore.data.first()[KEY_REFRESH_TOKEN]
+    suspend fun getGlobalToken(): String? = context.dataStore.data.first()[KEY_GLOBAL_TOKEN]
+    suspend fun getGlobalRefreshToken(): String? = context.dataStore.data.first()[KEY_GLOBAL_REFRESH_TOKEN]
+    suspend fun getActiveGlobalChildId(): String? = context.dataStore.data.first()[KEY_ACTIVE_GLOBAL_CHILD_ID]
+
+    suspend fun saveGlobalSession(
+        token: String,
+        refreshToken: String?,
+        user: uz.farzandim.parent.data.model.GlobalUserDto
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_GLOBAL_TOKEN] = token
+            if (!refreshToken.isNullOrBlank()) {
+                prefs[KEY_GLOBAL_REFRESH_TOKEN] = refreshToken
+            } else {
+                prefs.remove(KEY_GLOBAL_REFRESH_TOKEN)
+            }
+            prefs[KEY_GLOBAL_USER_JSON] = accountsGson.toJson(user)
+        }
+    }
+
+    suspend fun saveGlobalTokens(token: String, refreshToken: String?) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_GLOBAL_TOKEN] = token
+            if (!refreshToken.isNullOrBlank()) {
+                prefs[KEY_GLOBAL_REFRESH_TOKEN] = refreshToken
+            }
+        }
+    }
+
+    suspend fun saveGlobalUser(user: uz.farzandim.parent.data.model.GlobalUserDto) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_GLOBAL_USER_JSON] = accountsGson.toJson(user)
+        }
+    }
+
+    suspend fun setActiveGlobalChildId(childId: String?) {
+        context.dataStore.edit { prefs ->
+            if (childId.isNullOrBlank()) {
+                prefs.remove(KEY_ACTIVE_GLOBAL_CHILD_ID)
+            } else {
+                prefs[KEY_ACTIVE_GLOBAL_CHILD_ID] = childId
+            }
+        }
+    }
+
+    suspend fun clearGlobalSession() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(KEY_GLOBAL_TOKEN)
+            prefs.remove(KEY_GLOBAL_REFRESH_TOKEN)
+            prefs.remove(KEY_GLOBAL_USER_JSON)
+            prefs.remove(KEY_ACTIVE_GLOBAL_CHILD_ID)
+        }
+    }
     suspend fun getSchoolId(): String? = context.dataStore.data.first()[KEY_SCHOOL_ID]
     suspend fun getSchoolName(): String? = context.dataStore.data.first()[KEY_SCHOOL_NAME]
     suspend fun getActiveAccountKey(): String? = resolveActiveAccountKey(context.dataStore.data.first())
@@ -579,9 +651,17 @@ class SessionManager(private val context: Context) {
             it.remove(KEY_READ_ANNOUNCEMENT_IDS)
             it.remove(KEY_SAVED_ACCOUNTS_JSON)
             it.remove(KEY_ACTIVE_ACCOUNT_KEY)
+            it.remove(KEY_GLOBAL_TOKEN)
+            it.remove(KEY_GLOBAL_REFRESH_TOKEN)
+            it.remove(KEY_GLOBAL_USER_JSON)
+            it.remove(KEY_ACTIVE_GLOBAL_CHILD_ID)
             // Clear school ID so it doesn't leak to next login on a different school
             it.remove(KEY_SCHOOL_ID)
-            // Keep KEY_SUBDOMAIN and KEY_SCHOOL_NAME for login screen prefill
+            if (it[KEY_SUBDOMAIN].equals("public", ignoreCase = true)) {
+                it.remove(KEY_SUBDOMAIN)
+                it.remove(KEY_SCHOOL_NAME)
+            }
+            // Keep KEY_SUBDOMAIN and KEY_SCHOOL_NAME for login screen prefill when it was a real school
         }
     }
 }

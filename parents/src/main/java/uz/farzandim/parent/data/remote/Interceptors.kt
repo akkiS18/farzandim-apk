@@ -17,7 +17,8 @@ class TenantInterceptor(private val sessionManager: SessionManager) : Intercepto
         "api/schools/login",
         "api/schools/ping",
         "api/schools/parent-access/",
-        "api/admin/schools"
+        "api/admin/schools",
+        "api/global/"
     )
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -58,14 +59,23 @@ class AuthInterceptor(private val sessionManager: SessionManager) : Interceptor 
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
         val path = original.url.encodedPath
-        if (path.contains("api/schools/login") || path.contains("api/schools/parent-access/")) {
+        if (
+            path.contains("api/schools/login") ||
+            path.contains("api/schools/parent-access/") ||
+            path.contains("api/global/auth/google") ||
+            path.contains("api/global/auth/refresh")
+        ) {
             return chain.proceed(original)
         }
         val builder = original.newBuilder()
 
         val existingAuth = original.header("Authorization")
         if (existingAuth.isNullOrEmpty()) {
-            val token = runBlocking { sessionManager.getToken() }
+            val token = if (path.contains("api/global/")) {
+                runBlocking { sessionManager.getGlobalToken() }
+            } else {
+                runBlocking { sessionManager.getToken() }
+            }
             if (!token.isNullOrEmpty()) {
                 builder.header("Authorization", "Bearer $token")
             }
@@ -116,8 +126,13 @@ class TokenAuthenticator(
     private val gson: Gson
 ) : Authenticator {
     override fun authenticate(route: Route?, response: Response): Request? {
-        // Do not retry refresh endpoint itself to prevent infinite loop
-        if (response.request.url.encodedPath.contains("api/schools/refresh")) {
+        val path = response.request.url.encodedPath
+        // Do not retry refresh/login endpoints themselves to prevent infinite loop
+        if (
+            path.contains("api/schools/refresh") ||
+            path.contains("api/global/auth/google") ||
+            path.contains("api/global/auth/refresh")
+        ) {
             return null
         }
 
@@ -126,8 +141,12 @@ class TokenAuthenticator(
             return null
         }
 
+        val isGlobalRequest = path.contains("api/global/")
+
         synchronized(this) {
-            val currentToken = runBlocking { sessionManager.getToken() }
+            val currentToken = runBlocking {
+                if (isGlobalRequest) sessionManager.getGlobalToken() else sessionManager.getToken()
+            }
             val requestToken = response.request.header("Authorization")?.removePrefix("Bearer ")
 
             // If token was already refreshed by another thread, retry request with new token
@@ -137,9 +156,12 @@ class TokenAuthenticator(
                     .build()
             }
 
-            val refreshToken = runBlocking { sessionManager.getRefreshToken() } ?: return null
+            val refreshToken = runBlocking {
+                if (isGlobalRequest) sessionManager.getGlobalRefreshToken() else sessionManager.getRefreshToken()
+            } ?: return null
             val baseUrl = runBlocking { sessionManager.getBaseUrl() }
-            val refreshUrl = (if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/") + "api/schools/refresh"
+            val refreshEndpoint = if (isGlobalRequest) "api/global/auth/refresh" else "api/schools/refresh"
+            val refreshUrl = (if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/") + refreshEndpoint
 
             val refreshBody = gson.toJson(RefreshTokenRequest(refreshToken))
                 .toRequestBody("application/json".toMediaTypeOrNull())
@@ -157,7 +179,11 @@ class TokenAuthenticator(
                     val tokenData = gson.fromJson(bodyString, RefreshTokenResponse::class.java)
                     if (tokenData?.token != null) {
                         runBlocking {
-                            sessionManager.saveTokens(tokenData.token, tokenData.refreshToken ?: refreshToken)
+                            if (isGlobalRequest) {
+                                sessionManager.saveGlobalTokens(tokenData.token, tokenData.refreshToken ?: refreshToken)
+                            } else {
+                                sessionManager.saveTokens(tokenData.token, tokenData.refreshToken ?: refreshToken)
+                            }
                         }
                         response.request.newBuilder()
                             .header("Authorization", "Bearer ${tokenData.token}")
