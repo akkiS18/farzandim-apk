@@ -16,7 +16,7 @@ if (localPropertiesFile.exists()) {
 val apiBaseUrl: String = localProperties.getProperty("API_BASE_URL") ?: "https://api.farzandim-edu.uz"
 val googleWebClientId: String = localProperties.getProperty("GOOGLE_WEB_CLIENT_ID")
     ?: System.getenv("GOOGLE_WEB_CLIENT_ID")
-    ?: ""
+    ?: "271821797491-sr3p8vun2items1ln2qgf3orloiv96k9.apps.googleusercontent.com"
 
 android {
     namespace = "uz.farzandim.parent"
@@ -26,8 +26,8 @@ android {
         applicationId = "uz.farzandim.parent"
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.1.0"
+        versionCode = 8
+        versionName = "1.2.0"
 
         buildConfigField("String", "BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
